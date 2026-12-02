@@ -74,7 +74,7 @@ private:
     ui::Knob cutoff, reso, drive, cutoffR, resoR, driveR, grave;
 
     // SAT
-    ui::Segmented satType, satPos, tube, tape, core;
+    ui::Segmented satType, satPos, tube, tubePower, tape, core;
     ui::Knob satDrive;
     ui::TubeGlow tubeGlow;
 

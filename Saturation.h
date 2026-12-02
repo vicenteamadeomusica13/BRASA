@@ -1,5 +1,5 @@
 #pragma once
-// Brasa — saturação: Fita, Válvula (4 modelos) e Transformador.
+// Brasa — saturação: Fita, Válvula (9 modelos) e Transformador (4 estilos).
 // C++ puro; roda na taxa sobreamostrada.
 
 #include "Filters.h"
@@ -74,9 +74,9 @@ struct OnePoleLP
 
 //==============================================================================
 enum class SatType       { off = 0, fita, valvula, transformador };
-enum class TubeModel     { t12AX7 = 0, t12AT7, el34, t6L6, t6386 };
+enum class TubeModel     { t12AX7 = 0, t12AT7, t12AU7, ef86, vf14, t6386, el34, t6L6, kt88 };
 enum class TapeSpeed     { ips7_5 = 0, ips15, ips30 };
-enum class TransformerCore { niquel = 0, aco };
+enum class TransformerCore { brit = 0, us, vintage, german };
 
 class Saturator
 {
@@ -122,14 +122,16 @@ public:
         headBump.setPeak (fs, bumpHz[si], 0.9, 2.5);
         tapeLP.setLowPass (fs, hfHz[si], 0.6);
 
-        // Válvula: pentodos um pouco mais escuros que triodos
-        const double tubeTone[] = { 16000.0, 18000.0, 12000.0, 13500.0, 19000.0 };
+        // Válvula: cada modelo tem um teto de agudo próprio
+        //                          12AX7    12AT7    12AU7    EF86     VF14     6386     EL34     6L6      KT88
+        const double tubeTone[] = { 16000.0, 18000.0, 21000.0, 22000.0, 13000.0, 19000.0, 12000.0, 13500.0, 15000.0 };
         toneLP.set (fs, tubeTone[(int) tube]);
 
-        // Transformador: aço satura mais grave e é mais escuro; níquel é mais aberto
-        xfLow.set  (fs, core == TransformerCore::aco ? 180.0 : 120.0);
-        xfLow2.set (fs, core == TransformerCore::aco ? 180.0 : 120.0);
-        xfLP.set  (fs, core == TransformerCore::aco ? 17000.0 : 24000.0);
+        // Transformador: cada estilo satura o grave numa região e tem um agudo próprio
+        const auto& xs = xfSpec();
+        xfLow.set  (fs, xs.lowHz);
+        xfLow2.set (fs, xs.lowHz);
+        xfLP.set   (fs, xs.lpHz);
     }
 
     float process (float x) noexcept
@@ -194,6 +196,32 @@ private:
                 y = (fastTanh (in) - fastTanh (0.08f)) * 1.15f;
                 break;
             }
+            case TubeModel::t12AU7:  // triodo de ganho baixo (Pultec): quase limpo até bem alto
+            {
+                const float b = 0.05f, in = 0.6f * x + b;
+                y = (in / std::sqrt (1.0f + in * in) - b / std::sqrt (1.0f + b * b)) / 0.6f;
+                break;
+            }
+            case TubeModel::ef86:    // pentodo de pré: joelho mais definido, brilho e presença
+            {
+                const float b = 0.04f, in = 1.15f * x + b;
+                auto f = [] (float v) { return v / std::pow (1.0f + std::pow (std::abs (v), 2.5f), 0.4f); };
+                y = (f (in) - f (b)) * 0.87f;
+                break;
+            }
+            case TubeModel::vf14:    // pentodo ligado como triodo (U47): gordo, aveludado, muito harmônico par
+            {
+                const float b = 0.2f, in = 0.85f * x + b;
+                y = (fastTanh (in) - fastTanh (b)) * 1.22f;
+                break;
+            }
+            case TubeModel::kt88:    // tetrodo de potência: muito headroom, grave firme, quebra tarde
+            {
+                const float in = 0.75f * x + 0.03f;
+                auto f = [] (float v) { return v / std::pow (1.0f + v * v * v * v, 0.25f); };
+                y = (f (in) - f (0.03f)) * 1.33f;
+                break;
+            }
         }
         return toneLP.process (dc.process (y));
     }
@@ -201,22 +229,40 @@ private:
     float processTransformer (float x) noexcept
     {
         // o núcleo satura mais nas baixas frequências
+        const auto& xs = xfSpec();
         const float low = xfLow.process (x);
-        const float lowBoost = core == TransformerCore::aco ? 1.6f : 0.9f;
-        const float bias     = core == TransformerCore::aco ? 0.07f : 0.03f;
+        const float lowBoost = xs.lowBoost, bias = xs.bias;
         const float in = x + lowBoost * low + bias;
-        const float y = fastTanh (in) - fastTanh (bias);
+        float y;
+        if (core == TransformerCore::vintage)        // joelho bem macio, redondo
+            y = in / (1.0f + std::abs (0.77f * in)) - bias / (1.0f + std::abs (0.77f * bias));
+        else if (core == TransformerCore::german)    // firme e articulado: joelho mais duro
+            y = in / std::cbrt (1.0f + std::abs (in * in * in)) - bias / std::cbrt (1.0f + bias * bias * bias);
+        else
+            y = fastTanh (in) - fastTanh (bias);
         // tira o grave somado antes da saturação: em sinal baixo a resposta volta a ser plana,
         // em sinal alto sobra a compressão/saturação do grave típica do ferro
         const float out = y - (lowBoost / (1.0f + lowBoost)) * xfLow2.process (y);
         return xfLP.process (dc.process (out));
     }
 
+    struct XfSpec { double lowHz, lpHz; float lowBoost, bias; };
+    const XfSpec& xfSpec() const noexcept
+    {
+        static const XfSpec specs[4] = {
+            { 180.0, 17000.0, 1.6f, 0.07f },   // BRIT    — estilo Marinair/Carnhill (Neve): grave gordo, médio quente
+            { 120.0, 24000.0, 0.9f, 0.03f },   // US      — estilo Jensen: rápido, limpo e aberto
+            { 150.0, 14000.0, 1.2f, 0.05f },   // VINTAGE — estilo UTC (Pultec, LA-2A): macio e redondo
+            { 100.0, 20000.0, 1.0f, 0.02f } }; // GERMAN  — estilo Haufe/BV: firme e articulado
+        return specs[juce_clampCore ((int) core)];
+    }
+    static int juce_clampCore (int i) noexcept { return i < 0 ? 0 : (i > 3 ? 3 : i); }
+
     double fs = 44100.0;
     SatType type = SatType::off;
     TubeModel tube = TubeModel::t12AX7;
     TapeSpeed speed = TapeSpeed::ips15;
-    TransformerCore core = TransformerCore::aco;
+    TransformerCore core = TransformerCore::brit;
     float gain = 1.0f, makeup = 1.0f, hyst = 0.0f;
     bool needsUpdate = true;
 

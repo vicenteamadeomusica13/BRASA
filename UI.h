@@ -200,6 +200,12 @@ public:
             }
         }
 
+        if ((bool) props.getWithDefault ("big", false))
+        {
+            drawBigKnob (g, c, rOuter, pos, startAngle, endAngle, enabled, props);
+            return;
+        }
+
         // escala impressa (11 traços)
         g.setColour (enabled ? col::print : col::printDim.withAlpha (0.5f));
         for (int i = 0; i <= 10; ++i)
@@ -250,6 +256,108 @@ public:
         g.setColour (enabled ? col::print : col::printDim);
         g.fillPath (ptr, juce::AffineTransform::rotation (angle).translated (c.x, c.y));
     }
+
+    // Knob grande de instrumento analógico: saia de alumínio escovado com escala,
+    // corpo preto serrilhado e linha branca de ponteiro que atravessa a saia.
+    static void drawBigKnob (juce::Graphics& g, juce::Point<float> c, float rOuter, float pos,
+                             float startAngle, float endAngle, bool enabled, const juce::NamedValueSet& props)
+    {
+        const float rSkirt = rOuter - 3.0f;
+        const float rBody  = rSkirt * 0.66f;
+        const float angle  = startAngle + pos * (endAngle - startAngle);
+        auto pt = [c] (float a, float r) { return juce::Point<float> (c.x + std::sin (a) * r, c.y - std::cos (a) * r); };
+
+        // traços da escala sobre o painel (marcas principais vêm em "ticks", 0..1)
+        g.setColour (enabled ? col::print : col::printDim.withAlpha (0.5f));
+        for (int i = 0; i <= 40; ++i)
+        {
+            const float a = startAngle + (float) i / 40.0f * (endAngle - startAngle);
+            g.drawLine ({ pt (a, rOuter + 1.0f), pt (a, rOuter - 2.0f) }, 0.8f);
+        }
+        if (props.contains ("ticks"))
+            if (auto* arr = props["ticks"].getArray())
+                for (auto& v : *arr)
+                {
+                    const float a = startAngle + (float) v * (endAngle - startAngle);
+                    g.drawLine ({ pt (a, rOuter + 2.0f), pt (a, rOuter - 4.0f) }, 1.6f);
+                }
+
+        // sombra
+        auto skirt = juce::Rectangle<float> (rSkirt * 2.0f, rSkirt * 2.0f).withCentre (c);
+        g.setColour (juce::Colours::black.withAlpha (0.75f));
+        g.fillEllipse (skirt.translated (0.0f, 5.0f).expanded (1.5f));
+
+        // saia de alumínio escovado (gradiente cônico simulado em fatias)
+        {
+            const int n = 72;
+            for (int i = 0; i < n; ++i)
+            {
+                const float a0 = (float) i / (float) n * juce::MathConstants<float>::twoPi;
+                const float a1 = (float) (i + 1) / (float) n * juce::MathConstants<float>::twoPi + 0.01f;
+                const float l = 0.5f + 0.5f * std::cos (2.0f * (a0 - 0.7f));      // dois brilhos opostos
+                const float v = 0.42f + 0.38f * l + 0.04f * std::sin (a0 * 23.0f);
+                juce::Path slice;
+                slice.startNewSubPath (c);
+                slice.lineTo (pt (a0, rSkirt));
+                slice.lineTo (pt (a1, rSkirt));
+                slice.closeSubPath();
+                g.setColour (juce::Colour::fromFloatRGBA (v * 0.98f, v * 0.97f, v * 0.94f, 1.0f).withMultipliedBrightness (enabled ? 1.0f : 0.6f));
+                g.fillPath (slice);
+            }
+            g.setColour (juce::Colours::black.withAlpha (0.55f));
+            g.drawEllipse (skirt, 1.2f);
+            g.setColour (juce::Colours::white.withAlpha (0.35f));
+            g.drawEllipse (skirt.reduced (1.2f), 0.8f);
+
+            // escala gravada na saia
+            g.setColour (juce::Colour (0xff1a1714).withAlpha (0.75f));
+            for (int i = 0; i <= 20; ++i)
+            {
+                // a saia gira junto com o knob
+                const float a = startAngle + (float) i / 20.0f * (endAngle - startAngle);
+                const float rot = a + (angle - startAngle) - (endAngle - startAngle) * 0.5f;
+                const float len = i % 5 == 0 ? rSkirt * 0.16f : rSkirt * 0.09f;
+                g.drawLine ({ pt (rot, rSkirt - 2.0f), pt (rot, rSkirt - 2.0f - len) }, i % 5 == 0 ? 1.4f : 0.9f);
+            }
+        }
+
+        // corpo preto serrilhado
+        auto body = juce::Rectangle<float> (rBody * 2.0f, rBody * 2.0f).withCentre (c);
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.fillEllipse (body.translated (0.0f, 3.0f));
+        g.setColour (juce::Colour (0xff0e0d0c));
+        g.fillEllipse (body);
+        {
+            const int teeth = 48;
+            for (int i = 0; i < teeth; ++i)
+            {
+                const float a = (float) i / (float) teeth * juce::MathConstants<float>::twoPi + angle;
+                const float lit = 0.5f + 0.5f * std::cos (a - angle + 2.3f);
+                g.setColour (juce::Colour (0xff2a2724).interpolatedWith (juce::Colour (0xff4a4641), lit * 0.6f));
+                g.drawLine ({ pt (a, rBody - 0.5f), pt (a, rBody - rBody * 0.16f) }, 1.6f);
+            }
+        }
+        g.setColour (juce::Colours::black);
+        g.drawEllipse (body, 1.0f);
+
+        // topo côncavo
+        const float rCap = rBody * 0.8f;
+        auto cap = juce::Rectangle<float> (rCap * 2.0f, rCap * 2.0f).withCentre (c);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3d3935), cap.getX() + cap.getWidth() * 0.3f, cap.getY() + cap.getHeight() * 0.25f,
+                                                 juce::Colour (0xff090808), cap.getRight(), cap.getBottom(), true));
+        g.fillEllipse (cap);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.0f), c.x, c.y,
+                                                 juce::Colours::white.withAlpha (0.07f), cap.getX(), cap.getY(), true));
+        g.fillEllipse (cap.reduced (rCap * 0.15f));
+        g.setColour (juce::Colours::white.withAlpha (0.08f));
+        g.drawEllipse (cap.reduced (0.6f), 1.0f);
+
+        // linha de ponteiro: atravessa a capa e a saia
+        g.setColour (enabled ? juce::Colour (0xfff4efe4) : col::printDim);
+        g.drawLine ({ pt (angle, rCap * 0.25f), pt (angle, rBody - 1.0f) }, 2.4f);
+        g.setColour (juce::Colour (0xff141210));
+        g.drawLine ({ pt (angle, rBody + 1.0f), pt (angle, rSkirt - 1.5f) }, 3.0f);
+    }
 };
 
 //==============================================================================
@@ -275,6 +383,24 @@ public:
     }
 
     void setKnobSize (int s) { knobSize = s; resized(); }
+
+    // knob grande com escala numerada em volta (valores no domínio do parâmetro)
+    void setBigScale (juce::Array<float> values, juce::StringArray texts)
+    {
+        scaleTexts = std::move (texts);
+        scalePos.clear();
+        juce::Array<juce::var> ticks;
+        for (auto v : values)
+        {
+            const float p = (float) slider.valueToProportionOfLength ((double) v);
+            scalePos.add (p);
+            ticks.add (p);
+        }
+        slider.getProperties().set ("big", true);
+        slider.getProperties().set ("ticks", ticks);
+        resized();
+        repaint();
+    }
     void setTip (const juce::String& t) { slider.setTooltip (t); }
 
     void setModRange (float lo, float hi)
@@ -295,7 +421,24 @@ public:
         const bool en = isEnabled();
         const auto ink = en ? col::print : col::printDim.withAlpha (0.6f);
 
-        if (layout == Layout::vertical)
+        if (layout == Layout::vertical && scaleTexts.size() > 0)
+        {
+            drawPrint (g, label.toUpperCase(), getLocalBounds().toFloat().removeFromTop (14.0f), 10.0f, ink, juce::Justification::centred, 0.2f);
+            const auto c = slider.getBounds().toFloat().getCentre();
+            const float r = (float) knobSize * 0.5f + 13.0f;
+            const float a0 = juce::degreesToRadians (225.0f), a1 = juce::degreesToRadians (495.0f);
+            g.setFont (mono (11.0f));
+            g.setColour (en ? col::printDim : col::printDim.withAlpha (0.5f));
+            for (int i = 0; i < scaleTexts.size(); ++i)
+            {
+                const float a = a0 + scalePos[i] * (a1 - a0);
+                const juce::Point<float> p (c.x + std::sin (a) * r, c.y - std::cos (a) * r);
+                g.drawText (scaleTexts[i], juce::Rectangle<float> (34.0f, 12.0f).withCentre (p), juce::Justification::centred);
+            }
+            auto readout = juce::Rectangle<float> ((float) getWidth() * 0.5f - 38.0f, (float) slider.getBottom() + 18.0f, 76.0f, 18.0f);
+            paintReadout (g, readout, valueText, en);
+        }
+        else if (layout == Layout::vertical)
         {
             drawPrint (g, label.toUpperCase(), getLocalBounds().toFloat().removeFromTop (14.0f), 9.0f, ink, juce::Justification::centred);
             auto readout = juce::Rectangle<float> ((float) getWidth() * 0.5f - 34.0f, (float) slider.getBottom() + 4.0f, 68.0f, 17.0f);
@@ -313,7 +456,9 @@ public:
 
     void resized() override
     {
-        if (layout == Layout::vertical)
+        if (layout == Layout::vertical && scaleTexts.size() > 0)
+            slider.setBounds ((getWidth() - knobSize) / 2, 34, knobSize, knobSize);
+        else if (layout == Layout::vertical)
             slider.setBounds ((getWidth() - knobSize) / 2, 17, knobSize, knobSize);
         else
             slider.setBounds (0, (getHeight() - knobSize) / 2, knobSize, knobSize);
@@ -341,6 +486,8 @@ private:
     juce::String label;
     Layout layout;
     int knobSize = 60;
+    juce::StringArray scaleTexts;
+    juce::Array<float> scalePos;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
 };
 

@@ -4,12 +4,16 @@ using namespace ui;
 
 namespace
 {
-    const char* satDescriptions[4][5] = {
-        { "Sem saturação", "", "", "", "" },
-        { "Fita 7.5 ips · grave gordo, agudo macio", "Fita 15 ips · equilíbrio clássico", "Fita 30 ips · aberta, punch preciso", "", "" },
-        { "12AX7 · triodo de pré, harmônicos pares", "12AT7 · triodo médio, limpo e macio", "EL34 · pentodo, médios agressivos",
-          "6L6 · pentodo, redondo com headroom", "6386 · variable-mu (Fairchild 670), macia e progressiva" },
-        { "Núcleo de níquel · rápido e aberto", "Núcleo de aço · grave denso e escuro", "", "", "" }
+    const char* satDescriptions[4][9] = {
+        { "No saturation" },
+        { "Tape 7.5 ips · fat low end, soft top", "Tape 15 ips · the classic studio balance", "Tape 30 ips · open, tight punch" },
+        { "12AX7 · high-gain preamp triode, even harmonics", "12AT7 · medium-gain triode, clean and smooth",
+          "12AU7 · low-gain triode (Pultec), almost clean", "EF86 · preamp pentode, bright and present",
+          "VF14 · the U47 tube, fat and velvety", "6386 · variable-mu (Fairchild 670), soft and progressive",
+          "EL34 · British power pentode, aggressive mids", "6L6 · American power pentode, round with headroom",
+          "KT88 · big power tetrode, firm low end" },
+        { "Brit · Marinair/Carnhill style (Neve), fat lows, warm mids", "US · Jensen style, fast, clean and open",
+          "Vintage · UTC style (Pultec, LA-2A), soft and round", "German · Haufe style, firm and articulate" }
     };
 
     void paintWood (juce::Graphics& g, juce::Rectangle<float> r, bool left)
@@ -109,25 +113,26 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
       sideTabs ({ "L", "R" }),
       curve (p),
       cutoff (p.apvts, IDs::cutoff, "Cutoff"),
-      reso (p.apvts, IDs::reso, "Resson."),
+      reso (p.apvts, IDs::reso, "Reso"),
       drive (p.apvts, IDs::drive, "Drive"),
       cutoffR (p.apvts, IDs::cutoffR, "Cutoff · R"),
-      resoR (p.apvts, IDs::resoR, "Resson. · R"),
+      resoR (p.apvts, IDs::resoR, "Reso · R"),
       driveR (p.apvts, IDs::driveR, "Drive · R"),
-      grave (p.apvts, IDs::grave, "Grave"),
+      grave (p.apvts, IDs::grave, "Body"),
 
-      satType (prm (IDs::satType), { "OFF", "FITA", T ("VÁLVULA"), "TRAFO" }),
-      satPos (prm (IDs::satPos), { T ("PRÉ"), T ("PÓS") }),
-      tube (prm (IDs::tube), { "12AX7", "12AT7", "EL34", "6L6", "6386" }),
+      satType (prm (IDs::satType), { "OFF", "TAPE", "TUBE", "IRON" }),
+      satPos (prm (IDs::satPos), { "PRE", "POST" }),
+      tube (prm (IDs::tube), { "12AX7", "12AT7", "12AU7", "EF86", "VF14", "6386" }, { 0, 1, 2, 3, 4, 5 }),
+      tubePower (prm (IDs::tube), { "EL34", "6L6", "KT88" }, { 6, 7, 8 }),
       tape (prm (IDs::tape), { "7.5 IPS", "15 IPS", "30 IPS" }),
-      core (prm (IDs::core), { T ("NÍQUEL"), T ("AÇO") }),
+      core (prm (IDs::core), { "BRIT", "US", "VINTAGE", "GERMAN" }),
       satDrive (p.apvts, IDs::satDrive, "Drive"),
 
       lfoViewL (p, 0), lfoViewR (p, 1),
-      lfoDivL (p.apvts, IDs::lfoDiv, "Taxa"),
-      lfoDepthL (p.apvts, IDs::lfoDepth, "Prof."),
-      lfoDivR (p.apvts, IDs::lfoDivR, "Taxa"),
-      lfoDepthR (p.apvts, IDs::lfoDepthR, "Prof."),
+      lfoDivL (p.apvts, IDs::lfoDiv, "Rate"),
+      lfoDepthL (p.apvts, IDs::lfoDepth, "Depth"),
+      lfoDivR (p.apvts, IDs::lfoDivR, "Rate"),
+      lfoDepthR (p.apvts, IDs::lfoDepthR, "Depth"),
       lfoShapeL (prm (IDs::lfoShape), { "1", "2", "3", "4", "5" }),
       lfoShapeR (prm (IDs::lfoShapeR), { "1", "2", "3", "4", "5" }),
 
@@ -135,19 +140,25 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
       seqDiv (prm (IDs::seqDiv), { "1/8", "1/16", "1/32", "1/8T" }, { 5, 6, 7, 9 }),
       seqLanes (p),
       seqGlide (p.apvts, IDs::seqGlide, "Glide", Knob::Layout::horizontal),
-      seqDepth (p.apvts, IDs::modAmount (2, 0), "Prof. cutoff", Knob::Layout::horizontal),
+      seqDepth (p.apvts, IDs::modAmount (2, 0), "Cutoff depth", Knob::Layout::horizontal),
 
       mix (p.apvts, IDs::mix, "Mix"),
-      output (p.apvts, IDs::output, T ("Saída")),
+      output (p.apvts, IDs::output, "Output"),
       bassFreq (p.apvts, IDs::bassFreq, "Freq.", Knob::Layout::horizontal),
-      bassOn (prm (IDs::bassOn), "PROT. GRAVE")
+      bassOn (prm (IDs::bassOn), "BASS LOCK")
 {
     setLookAndFeel (&lnf);
 
     lfoShapeL.setIconPainter (paintWaveIcon);
     lfoShapeR.setIconPainter (paintWaveIcon);
 
-    for (auto* k : { &cutoff, &reso, &drive, &cutoffR, &resoR, &driveR, &grave }) k->setKnobSize (62);
+    for (auto* k : { &cutoff, &cutoffR })
+    {
+        k->setKnobSize (90);
+        k->setBigScale ({ 20.0f, 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f, 20000.0f },
+                        { "20", "50", "100", "200", "500", "1k", "2k", "5k", "10k", "20k" });
+    }
+    for (auto* k : { &reso, &drive, &resoR, &driveR, &grave }) k->setKnobSize (38);
     satDrive.setKnobSize (68);
     for (auto* k : { &lfoDivL, &lfoDepthL, &lfoDivR, &lfoDepthR }) k->setKnobSize (36);
     for (auto* k : { &seqGlide, &seqDepth, &bassFreq }) k->setKnobSize (36);
@@ -156,7 +167,7 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
     juce::Component* all[] = { &autoGain, &ab, &bypass,
                                &filterType, &filterMode, &curve, &cleanSlope, &linkMode, &msMode, &sideTabs,
                                &cutoff, &reso, &drive, &cutoffR, &resoR, &driveR, &grave,
-                               &satType, &satPos, &tube, &tape, &core, &satDrive, &tubeGlow,
+                               &satType, &satPos, &tube, &tubePower, &tape, &core, &satDrive, &tubeGlow,
                                &lfoViewL, &lfoViewR, &lfoDivL, &lfoDepthL, &lfoDivR, &lfoDepthR, &lfoShapeL, &lfoShapeR,
                                &seqOn, &seqDiv, &seqLanes, &seqGlide, &seqDepth,
                                &mix, &output, &bassFreq, &bassOn };
@@ -184,66 +195,72 @@ void BrasaContent::setupTooltips()
     tooltips = std::make_unique<juce::TooltipWindow> (this, 450);
     tooltips->setLookAndFeel (&lnf);
 
-    autoGain.setTooltip (T ("AUTO GAIN\nMantém o volume de saída igual ao de entrada, para comparar com o bypass de forma justa."));
-    ab.setTooltip (T ("A / B\nCompare dois ajustes diferentes."));
-    bypass.setTooltip (T ("BYPASS\nAlavanca para cima = ligado. Para baixo = sinal original."));
+    autoGain.setTooltip ("AUTO GAIN\nKeeps the output level matched to the saturation's input, so you can compare against bypass fairly.");
+    ab.setTooltip ("A / B\nCompare two different settings.");
+    bypass.setTooltip ("BYPASS\nLever up = on. Down = original signal.");
 
     filterType.setTips ({
-        T ("RUBBER — diode ladder (estilo Roland TB-303)\nRessonância elástica, \"chiclete\". Ótimo para acid e squelch; não pesa no grave."),
-        T ("LADDER — transistor ladder (estilo Moog)\n24 dB/oct encorpado e cheio. Auto-oscila afinado no máximo da ressonância."),
-        T ("SCREAM — Sallen-Key com diodo (estilo Korg MS-20)\n12 dB/oct. A ressonância grita e satura em vez de explodir."),
-        T ("CREAM — cascata OTA (chip SSM2040, Kobol / Prophet-5)\n24 dB/oct com ressonância mais redonda e cremosa."),
-        T ("CLEAN — filtro linear\nSem ressonância e sem cor. Corte suave de 6 ou 12 dB/oct, como filtro de DJ ou de master.") });
-    filterMode.setTips ({ T ("LP — passa-baixas\nCorta os agudos acima do cutoff."),
-                          T ("BP — passa-banda\nDeixa passar só a faixa em volta do cutoff."),
-                          T ("HP — passa-altas\nCorta os graves abaixo do cutoff.") });
-    cleanSlope.setTips ({ T ("6 dB/oct\nCorte bem suave, quase transparente."), T ("12 dB/oct\nCorte suave e mais definido, sem pico.") });
-    linkMode.setTips ({ T ("LINK\nUm filtro só controla os dois lados."),
-                        T ("DUAL\nL e R viram dois filtros independentes, cada um com seu cutoff, ressonância, drive e LFO.") });
-    msMode.setTips ({ T ("L/R\nNo DUAL, um filtro para a esquerda e outro para a direita."),
-                      T ("M/S\nNo DUAL, um filtro para o meio (mono) e outro para os lados.") });
-    sideTabs.setTips ({ T ("EDITAR L\nOs botões do VCF e do LFO mostram o lado L (ou o meio, em M/S)."),
-                        T ("EDITAR R\nOs botões do VCF e do LFO mostram o lado R (ou os lados, em M/S).") });
-    for (auto* k : { &cutoff, &cutoffR }) k->setTip (T ("CUTOFF\nFrequência de corte do filtro (20 Hz a 20 kHz)."));
-    for (auto* k : { &reso, &resoR }) k->setTip (T ("RESSONÂNCIA\nRealça a região do corte. No máximo, Ladder, Scream e Cream auto-oscilam."));
-    for (auto* k : { &drive, &driveR }) k->setTip (T ("DRIVE do filtro\nEmpurra o sinal dentro do próprio filtro: a ressonância comprime e quebra. Em zero não colore."));
-    grave.setTip (T ("GRAVE\nRepõe o grave que a ressonância rouba. 0% = comportamento original, 100% = grave intacto."));
+        "RUBBER  -  diode ladder (TB-303 style)\nElastic, \"chewing gum\" resonance. Great for acid and squelch; light on the low end.",
+        "LADDER  -  transistor ladder (Moog style)\n24 dB/oct, full and thick. Self-oscillates in tune at max resonance.",
+        "SCREAM  -  Sallen-Key with diodes (MS-20 style)\n12 dB/oct. The resonance screams and distorts instead of exploding.",
+        "CREAM  -  OTA cascade (SSM2040, Kobol / Prophet-5)\n24 dB/oct with a rounder, creamier resonance.",
+        "CLEAN  -  linear filter\nNo resonance, no colour. Smooth 6 or 12 dB/oct slope, like a DJ or mastering filter." });
+    filterMode.setTips ({ "LP  -  low-pass\nCuts the highs above the cutoff.",
+                          "BP  -  band-pass\nLets only the band around the cutoff through.",
+                          "HP  -  high-pass\nCuts the lows below the cutoff." });
+    cleanSlope.setTips ({ "6 dB/oct\nVery gentle, almost transparent slope.", "12 dB/oct\nSmooth but more defined, no peak." });
+    linkMode.setTips ({ "LINK\nOne filter controls both sides.",
+                        "DUAL\nL and R become two independent filters, each with its own cutoff, resonance, drive and LFO." });
+    msMode.setTips ({ "L/R\nIn DUAL: one filter for the left, another for the right.",
+                      "M/S\nIn DUAL: one filter for the middle (mono), another for the sides." });
+    sideTabs.setTips ({ "EDIT L\nThe VCF and LFO controls show the L side (or Mid, in M/S).",
+                        "EDIT R\nThe VCF and LFO controls show the R side (or Sides, in M/S)." });
+    for (auto* k : { &cutoff, &cutoffR }) k->setTip ("CUTOFF\nFilter cutoff frequency (20 Hz to 20 kHz). Fully open = filter out of the way.");
+    for (auto* k : { &reso, &resoR }) k->setTip ("RESONANCE\nEmphasises the cutoff region. At max, Ladder, Scream and Cream self-oscillate.");
+    for (auto* k : { &drive, &driveR }) k->setTip ("FILTER DRIVE\nPushes the signal inside the filter itself: the resonance compresses and breaks up. At zero it adds no colour.");
+    grave.setTip ("BODY\nRestores the low end that resonance steals. 0% = original behaviour, 100% = low end intact.");
 
     satType.setTips ({
-        T ("OFF\nSem saturação."),
-        T ("FITA — gravador de rolo\nCompressão macia, head bump no grave e agudo arredondado."),
-        T ("VÁLVULA — estágio valvulado\nHarmônicos e calor; escolha o modelo de válvula abaixo."),
-        T ("TRAFO — transformador de áudio\nSatura principalmente o grave, dá densidade e peso.") });
-    satPos.setTips ({ T ("PRÉ — antes do filtro\nA saturação gera harmônicos e o filtro esculpe depois."),
-                      T ("PÓS — depois do filtro\nA saturação colore o som já filtrado (inclusive a ressonância).") });
-    tube.setTips ({ T ("12AX7 — triodo de pré, ganho alto\nAssimétrico, harmônicos pares; quente e cheio."),
-                    T ("12AT7 — triodo de ganho médio\nMais limpo e macio, satura com delicadeza."),
-                    T ("EL34 — pentodo de potência (britânico)\nJoelho duro, harmônicos ímpares, médios agressivos."),
-                    T ("6L6 — pentodo de potência (americano)\nMais headroom, redondo e encorpado."),
-                    T ("6386 — triodo variable-mu (Fairchild 670)\nO ganho cai aos poucos com o nível: saturação muito macia e progressiva.") });
-    tape.setTips ({ T ("7.5 IPS\nVelocidade baixa: grave gordo, agudo mais escuro."),
-                    T ("15 IPS\nO equilíbrio clássico de estúdio."),
-                    T ("30 IPS\nVelocidade alta: aberta, punch preciso.") });
-    core.setTips ({ T ("NÍQUEL\nNúcleo rápido e aberto; satura pouco o grave."),
-                    T ("AÇO\nNúcleo denso: grave mais comprimido, escuro e pesado.") });
-    satDrive.setTip (T ("DRIVE da saturação\nQuanto a fita/válvula/trafo é empurrado. O volume é compensado automaticamente."));
-    tubeGlow.setTooltip (T ("CALOR\nO filamento acende conforme a saturação esquenta."));
+        "OFF\nNo saturation.",
+        "TAPE  -  reel-to-reel machine\nSoft compression, head bump in the lows, rounded top end.",
+        "TUBE  -  valve stage\nHarmonics and warmth; pick the tube model below.",
+        "IRON  -  audio transformer\nSaturates mostly the low end; adds density and weight." });
+    satPos.setTips ({ "PRE  -  before the filter\nThe saturation creates harmonics, then the filter sculpts them.",
+                      "POST  -  after the filter\nThe saturation colours the filtered sound (resonance included)." });
+    tube.setTips ({ "12AX7  -  high-gain preamp triode\nAsymmetric, even harmonics; warm and full.",
+                    "12AT7  -  medium-gain triode\nCleaner and smoother, saturates gently.",
+                    "12AU7  -  low-gain triode (Pultec)\nStays almost clean until pushed hard. Just warmth.",
+                    "EF86  -  preamp pentode (Vox AC30, Neumann)\nBrighter and more present, sharper knee.",
+                    "VF14  -  the Neumann U47 tube\nFat, velvety mids, lots of even harmonics.",
+                    "6386  -  variable-mu triode (Fairchild 670)\nGain drops gradually with level: very soft, progressive saturation." });
+    tubePower.setTips ({ "EL34  -  British power pentode\nHard knee, odd harmonics, aggressive mids.",
+                         "6L6  -  American power pentode\nMore headroom, round and full.",
+                         "KT88  -  big power tetrode\nHuge headroom, firm low end, breaks up late." });
+    tape.setTips ({ "7.5 IPS\nSlow speed: fat low end, darker top.",
+                    "15 IPS\nThe classic studio balance.",
+                    "30 IPS\nFast speed: open, tight punch." });
+    core.setTips ({ "BRIT  -  Marinair / Carnhill style (Neve 1073)\nFat lows, warm mids, saturates the bass early.",
+                    "US  -  Jensen style\nFast, clean and open; light on the low end.",
+                    "VINTAGE  -  UTC style (Pultec, LA-2A)\nVery soft knee, round and smooth, gentle top.",
+                    "GERMAN  -  Haufe style (Neumann, German desks)\nFirm and articulate, harder knee." });
+    satDrive.setTip ("SATURATION DRIVE\nHow hard the tape/tube/iron is pushed. Level is compensated automatically.");
+    tubeGlow.setTooltip ("HEAT\nThe filament lights up with the saturation. Push the drive and the plates glow red.");
 
-    for (auto* k : { &lfoDivL, &lfoDivR }) k->setTip (T ("TAXA\nVelocidade do LFO, no tempo do DAW."));
-    for (auto* k : { &lfoDepthL, &lfoDepthR }) k->setTip (T ("PROFUNDIDADE\nQuanto o LFO move o cutoff, em oitavas. No meio = desligado."));
+    for (auto* k : { &lfoDivL, &lfoDivR }) k->setTip ("RATE\nLFO speed, synced to the DAW tempo.");
+    for (auto* k : { &lfoDepthL, &lfoDepthR }) k->setTip ("DEPTH\nHow far the LFO moves the cutoff, in octaves. Centre = off.");
     for (auto* s : { &lfoShapeL, &lfoShapeR })
-        s->setTips ({ T ("Seno"), T ("Triângulo"), T ("Serra"), T ("Quadrada"), T ("Aleatório (sample & hold)") });
+        s->setTips ({ "Sine", "Triangle", "Saw", "Square", "Random (sample & hold)" });
 
-    seqOn.setTooltip (T ("SEQ ON\nLiga o sequenciador de 8 passos (no DUAL, L e R têm linhas próprias)."));
-    seqDiv.setTips ({ T ("1/8"), T ("1/16"), T ("1/32"), T ("1/8 tercina") });
-    seqLanes.setTooltip (T ("PASSOS\nArraste para desenhar cada passo; duplo clique zera."));
-    seqGlide.setTip (T ("GLIDE\nDesliza de um passo para o outro em vez de pular."));
-    seqDepth.setTip (T ("PROF. CUTOFF\nQuanto a sequência move o cutoff."));
+    seqOn.setTooltip ("SEQ ON\nTurns on the 8-step sequencer (in DUAL, L and R have their own rows).");
+    seqDiv.setTips ({ "1/8", "1/16", "1/32", "1/8 triplet" });
+    seqLanes.setTooltip ("STEPS\nDrag a knob up/down to set each step (Shift = fine). Double-click resets to zero.");
+    seqGlide.setTip ("GLIDE\nSlides from one step to the next instead of jumping.");
+    seqDepth.setTip ("CUTOFF DEPTH\nHow far the sequence moves the cutoff.");
 
-    mix.setTip (T ("MIX\nProporção entre o sinal original e o processado (sem cancelamento de fase)."));
-    output.setTip (T ("SAÍDA\nVolume final."));
-    bassOn.setTooltip (T ("PROTEÇÃO DE GRAVE\nAbaixo da frequência escolhida o sinal não passa por filtro nem saturação."));
-    bassFreq.setTip (T ("FREQ.\nAté onde o grave fica protegido."));
+    mix.setTip ("MIX\nBalance between the original and processed signal (no phase cancellation).");
+    output.setTip ("OUTPUT\nFinal level.");
+    bassOn.setTooltip ("BASS LOCK\nBelow the chosen frequency the signal skips the filter and saturation.");
+    bassFreq.setTip ("FREQ\nHow high the protected low end goes.");
 }
 
 //==============================================================================
@@ -279,9 +296,9 @@ void BrasaContent::paint (juce::Graphics& g)
         g.fillRoundedRectangle (b, 3.0f);
         g.setColour (col::print.withAlpha (0.12f));
         g.drawRoundedRectangle (b.reduced (0.5f), 3.0f, 1.0f);
-        drawPrint (g, T ("ESTÉREO"), b.withX (b.getX() + 10.0f).withWidth (70.0f), 8.0f, col::printDim, juce::Justification::centredLeft);
+        drawPrint (g, "STEREO", b.withX (b.getX() + 10.0f).withWidth (70.0f), 8.0f, col::printDim, juce::Justification::centredLeft);
         if (sideTabs.isVisible())
-            drawPrint (g, "EDITANDO", juce::Rectangle<float> ((float) sideTabs.getX() - 86.0f, b.getY(), 80.0f, b.getHeight()),
+            drawPrint (g, "EDITING", juce::Rectangle<float> ((float) sideTabs.getX() - 86.0f, b.getY(), 80.0f, b.getHeight()),
                        8.0f, col::printDim, juce::Justification::centredRight);
     }
 
@@ -289,10 +306,14 @@ void BrasaContent::paint (juce::Graphics& g)
     {
         const int st = satType.getSelectedValue();
         const int idx = st == 1 ? tape.getSelectedValue() : st == 2 ? tube.getSelectedValue() : st == 3 ? core.getSelectedValue() : 0;
-        const auto sub = tube.getBounds().toFloat();
+        const auto sub = tube.getBounds().toFloat().withBottom ((float) tubePower.getBottom());
         g.setColour (col::printDim);
         g.setFont (sans (14.0f));
-        g.drawText (T (satDescriptions[juce::jlimit (0, 3, st)][juce::jlimit (0, 4, idx)]),
+        if (st == 2)
+            drawPrint (g, "POWER", tubePower.getBounds().toFloat().withX ((float) tubePower.getRight() + 12.0f).withWidth (80.0f).withTrimmedBottom (4.0f),
+                       8.0f, col::printDim, juce::Justification::centredLeft);
+        const char* d = satDescriptions[juce::jlimit (0, 3, st)][juce::jlimit (0, 8, idx)];
+        g.drawText (T (d != nullptr ? d : ""),
                     juce::Rectangle<float> (sub.getX(), sub.getBottom() + 4.0f, sub.getWidth(), 18.0f), juce::Justification::centredLeft);
     }
 
@@ -304,7 +325,7 @@ void BrasaContent::paint (juce::Graphics& g)
     {
         const auto sh = lfoShapeL.getBounds().toFloat();
         const bool dual = proc.apvts.getRawParameterValue (IDs::dual)->load() > 0.5f;
-        drawPrint (g, dual ? (editSide == 0 ? T ("FORMA · L") : T ("FORMA · R")) : T ("FORMA"),
+        drawPrint (g, dual ? (editSide == 0 ? T ("SHAPE · L") : T ("SHAPE · R")) : T ("SHAPE"),
                    juce::Rectangle<float> ((float) lfoSec.getX() + 16.0f, sh.getY(), 100.0f, sh.getHeight() - 4.0f),
                    8.0f, col::printDim, juce::Justification::centredLeft);
     }
@@ -374,18 +395,20 @@ void BrasaContent::resized()
         sideTabs.setBounds (sb.removeFromRight (90));
         r.removeFromTop (12);
 
-        auto knobs = r.removeFromRight (236);
-        r.removeFromRight (14);
+        auto knobs = r.removeFromRight (256);
+        r.removeFromRight (12);
         curve.setBounds (r);
         cleanSlope.setBounds (r.getRight() - 150, r.getBottom() - 54, 130, 34);
 
-        const int cw = knobs.getWidth() / 2, chh = knobs.getHeight() / 2;
-        const juce::Rectangle<int> cells[4] = { { knobs.getX(), knobs.getY(), cw, chh }, { knobs.getX() + cw, knobs.getY(), cw, chh },
-                                                { knobs.getX(), knobs.getY() + chh, cw, chh }, { knobs.getX() + cw, knobs.getY() + chh, cw, chh } };
-        cutoff.setBounds (cells[0]);  cutoffR.setBounds (cells[0]);
-        reso.setBounds (cells[1]);    resoR.setBounds (cells[1]);
-        drive.setBounds (cells[2]);   driveR.setBounds (cells[2]);
-        grave.setBounds (cells[3]);
+        // cutoff grande à esquerda; resson., drive e body empilhados à direita
+        auto big = knobs.removeFromLeft (154);
+        const auto bigCell = big.withSizeKeepingCentre (154, 172);
+        cutoff.setBounds (bigCell);  cutoffR.setBounds (bigCell);
+        const int ch = knobs.getHeight() / 3;
+        auto c1 = knobs.removeFromTop (ch), c2 = knobs.removeFromTop (ch), c3 = knobs;
+        reso.setBounds (c1);   resoR.setBounds (c1);
+        drive.setBounds (c2);  driveR.setBounds (c2);
+        grave.setBounds (c3);
     }
 
     // SAT
@@ -399,8 +422,12 @@ void BrasaContent::resized()
         auto sub = r.removeFromTop (34);
         tube.setBounds (sub);
         tape.setBounds (sub.withWidth (sub.getWidth() * 3 / 5));
-        core.setBounds (sub.withWidth (sub.getWidth() * 2 / 5));
-        r.removeFromTop (28);
+        core.setBounds (sub);
+        r.removeFromTop (4);
+        auto sub2 = r.removeFromTop (34);
+        const int keyW = (sub.getWidth() - 5 * 4) / 6;
+        tubePower.setBounds (sub2.withWidth (keyW * 3 + 2 * 4));
+        r.removeFromTop (26);
         satDrive.setBounds (r.removeFromLeft (150).withSizeKeepingCentre (110, 118));
         tubeGlow.setBounds (r);
     }
@@ -480,6 +507,7 @@ void BrasaContent::updateVisibility()
     const int st = satType.getSelectedValue();
     tape.setVisible (st == 1);
     tube.setVisible (st == 2);
+    tubePower.setVisible (st == 2);
     core.setVisible (st == 3);
     satDrive.setEnabled (st != 0);
     satPos.setEnabled (st != 0);
@@ -514,7 +542,7 @@ void BrasaContent::timerCallback()
     lfoViewL.repaint();
     lfoViewR.repaint();
     seqLanes.repaint();
-    tubeGlow.setState (satType.getSelectedValue(), proc.uiHeat.load());
+    tubeGlow.setState (satType.getSelectedValue(), tube.getSelectedValue(), proc.uiHeat.load());
     updateModRings();
     updateVisibility();
     repaint (satSec);

@@ -5,7 +5,7 @@ using namespace brasa;
 
 namespace
 {
-    const juce::StringArray kDivisions { "4 comp", "2 comp", "1 comp", "1/2", "1/4", "1/8", "1/16", "1/32",
+    const juce::StringArray kDivisions { "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32",
                                          "1/4T", "1/8T", "1/16T", "1/4.", "1/8.", "1/16." };
 
     juce::NormalisableRange<float> skewed (float lo, float hi, float centre)
@@ -53,57 +53,57 @@ juce::AudioProcessorValueTreeState::ParameterLayout BrasaProcessor::createLayout
     };
 
     // Filtro
-    addChoice (IDs::type, "Filtro", { "Rubber", "Ladder", "Scream", "Cream", "Clean" }, 1);
-    addChoice (IDs::mode, "Modo", { "LP", "BP", "HP" }, 0);
+    addChoice (IDs::type, "Filter", { "Rubber", "Ladder", "Scream", "Cream", "Clean" }, 1);
+    addChoice (IDs::mode, "Mode", { "LP", "BP", "HP" }, 0);
     addFloat  (IDs::cutoff, "Cutoff", skewed (20.0f, 20000.0f, 1000.0f), 20000.0f, "Hz", hzText);
-    addFloat  (IDs::reso, juce::String::fromUTF8 ("Ressonância"), { 0.0f, 1.0f }, 0.0f, "",
+    addFloat  (IDs::reso, "Resonance", { 0.0f, 1.0f }, 0.0f, "",
                [] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; });
     addFloat  (IDs::drive, "Drive", { 0.0f, 24.0f }, 0.0f, "dB",
                [] (float v, int) { return "+" + String (v, 1) + " dB"; });
-    addFloat  (IDs::grave, "Grave", { 0.0f, 1.0f }, 1.0f, "",
+    addFloat  (IDs::grave, "Body", { 0.0f, 1.0f }, 1.0f, "",
                [] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; });
-    addChoice (IDs::slope, juce::String::fromUTF8 ("Inclinação (Clean)"), { "6 dB", "12 dB" }, 1);
+    addChoice (IDs::slope, "Clean slope", { "6 dB", "12 dB" }, 1);
 
     // Saturação
-    addChoice (IDs::satType, juce::String::fromUTF8 ("Saturação"), { "Desligada", "Fita", juce::String::fromUTF8 ("Válvula"), "Transformador" }, 0);
-    addChoice (IDs::tube, juce::String::fromUTF8 ("Válvula"), { "12AX7", "12AT7", "EL34", "6L6", "6386" }, 0);
-    addChoice (IDs::tape, "Velocidade da fita", { "7.5 ips", "15 ips", "30 ips" }, 1);
-    addChoice (IDs::core, juce::String::fromUTF8 ("Núcleo"), { juce::String::fromUTF8 ("Níquel"), juce::String::fromUTF8 ("Aço") }, 1);
-    addFloat  (IDs::satDrive, juce::String::fromUTF8 ("Drive da saturação"), { 0.0f, 24.0f }, 6.0f, "dB",
+    addChoice (IDs::satType, "Saturation", { "Off", "Tape", "Tube", "Iron" }, 0);
+    addChoice (IDs::tube, "Tube", { "12AX7", "12AT7", "12AU7", "EF86", "VF14", "6386", "EL34", "6L6", "KT88" }, 0);
+    addChoice (IDs::tape, "Tape speed", { "7.5 ips", "15 ips", "30 ips" }, 1);
+    addChoice (IDs::core, "Iron style", { "Brit", "US", "Vintage", "German" }, 0);
+    addFloat  (IDs::satDrive, "Saturation drive", { 0.0f, 24.0f }, 6.0f, "dB",
                [] (float v, int) { return "+" + String (v, 1) + " dB"; });
-    addChoice (IDs::satPos, juce::String::fromUTF8 ("Posição da saturação"), { juce::String::fromUTF8 ("Pré"), juce::String::fromUTF8 ("Pós") }, 0);
+    addChoice (IDs::satPos, "Saturation position", { "Pre", "Post" }, 0);
 
     // LFO
-    addChoice (IDs::lfoShape, "LFO forma", { "Seno", juce::String::fromUTF8 ("Triângulo"), "Serra", "Quadrada", juce::String::fromUTF8 ("Aleatório") }, 0);
+    addChoice (IDs::lfoShape, "LFO shape", { "Sine", "Triangle", "Saw", "Square", "Random" }, 0);
     addBool   (IDs::lfoSync, "LFO sync", true);
-    addFloat  (IDs::lfoRate, "LFO taxa", skewed (0.01f, 20.0f, 1.0f), 1.0f, "Hz",
+    addFloat  (IDs::lfoRate, "LFO rate", skewed (0.01f, 20.0f, 1.0f), 1.0f, "Hz",
                [] (float v, int) { return String (v, v < 1.0f ? 2 : 1) + " Hz"; });
-    addChoice (IDs::lfoDiv, juce::String::fromUTF8 ("LFO divisão"), kDivisions, 5);
-    addFloat  (IDs::lfoPhase, "LFO fase L/R", { 0.0f, 180.0f }, 90.0f, juce::String::fromUTF8 ("°"),
+    addChoice (IDs::lfoDiv, "LFO division", kDivisions, 5);
+    addFloat  (IDs::lfoPhase, "LFO phase L/R", { 0.0f, 180.0f }, 90.0f, juce::String::fromUTF8 ("°"),
                [] (float v, int) { return String (roundToInt (v)) + juce::String::fromUTF8 ("°"); });
-    addFloat  (IDs::lfoSmooth, "LFO forma (suavizar)", { 0.0f, 1.0f }, 0.0f, "",
+    addFloat  (IDs::lfoSmooth, "LFO smooth", { 0.0f, 1.0f }, 0.0f, "",
                [] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; });
 
     // Envelope
-    addFloat  (IDs::envAtk, "Envelope ataque", skewed (0.1f, 200.0f, 10.0f), 5.0f, "ms",
+    addFloat  (IDs::envAtk, "Envelope attack", skewed (0.1f, 200.0f, 10.0f), 5.0f, "ms",
                [] (float v, int) { return String (v, v < 10.0f ? 1 : 0) + " ms"; });
     addFloat  (IDs::envRel, "Envelope release", skewed (5.0f, 2000.0f, 150.0f), 150.0f, "ms",
                [] (float v, int) { return String (roundToInt (v)) + " ms"; });
 
     // Sequência
-    addBool   (IDs::seqOn, juce::String::fromUTF8 ("Sequência ligada"), false);
-    addChoice (IDs::seqDiv, juce::String::fromUTF8 ("Sequência divisão"), kDivisions, 6);
-    addFloat  (IDs::seqGlide, juce::String::fromUTF8 ("Sequência glide"), { 0.0f, 500.0f }, 0.0f, "ms",
+    addBool   (IDs::seqOn, "Seq on", false);
+    addChoice (IDs::seqDiv, "Seq division", kDivisions, 6);
+    addFloat  (IDs::seqGlide, "Seq glide", { 0.0f, 500.0f }, 0.0f, "ms",
                [] (float v, int) { return String (roundToInt (v)) + " ms"; });
-    addBool   (IDs::seqLink, juce::String::fromUTF8 ("Sequência L/R juntas"), true);
+    addBool   (IDs::seqLink, "Seq L/R linked", true);
     for (int lane = 0; lane < 2; ++lane)
         for (int s = 0; s < 8; ++s)
-            addFloat (IDs::seqStep (lane, s), "Passo " + String (lane == 0 ? "L" : "R") + String (s + 1),
+            addFloat (IDs::seqStep (lane, s), "Step " + String (lane == 0 ? "L" : "R") + String (s + 1),
                       { -1.0f, 1.0f }, 0.0f);
 
     // Matriz de modulação
-    const StringArray srcNames { "LFO", "Envelope", juce::String::fromUTF8 ("Sequência") };
-    const StringArray dstNames { "Cutoff", juce::String::fromUTF8 ("Ressonância"), "Drive", juce::String::fromUTF8 ("Saturação"), "Mix" };
+    const StringArray srcNames { "LFO", "Envelope", "Seq" };
+    const StringArray dstNames { "Cutoff", "Resonance", "Drive", "Saturation", "Mix" };
     for (int s = 0; s < (int) ModSource::count; ++s)
         for (int d = 0; d < (int) ModDest::count; ++d)
             addFloat (IDs::modAmount (s, d), srcNames[s] + " > " + dstNames[d], { -1.0f, 1.0f }, 0.0f, {},
@@ -117,31 +117,31 @@ juce::AudioProcessorValueTreeState::ParameterLayout BrasaProcessor::createLayout
                       });
 
     // Estéreo, grave e saída
-    addBool   (IDs::stereoMod, juce::String::fromUTF8 ("Mod estéreo"), false);
-    addChoice (IDs::msMode, juce::String::fromUTF8 ("Estéreo"), { "L/R", "Mid/Side" }, 0);
-    addChoice (IDs::msTarget, "Processar", { "Ambos", juce::String::fromUTF8 ("Só Mid"), juce::String::fromUTF8 ("Só Side") }, 0);
-    addBool   (IDs::bassOn, juce::String::fromUTF8 ("Proteção de grave"), false);
-    addFloat  (IDs::bassFreq, juce::String::fromUTF8 ("Proteção de grave (freq.)"), skewed (20.0f, 300.0f, 100.0f), 100.0f, "Hz", hzText);
+    addBool   (IDs::stereoMod, "Stereo mod", false);
+    addChoice (IDs::msMode, "Stereo", { "L/R", "Mid/Side" }, 0);
+    addChoice (IDs::msTarget, "Process", { "Both", "Mid only", "Side only" }, 0);
+    addBool   (IDs::bassOn, "Bass lock", false);
+    addFloat  (IDs::bassFreq, "Bass lock freq", skewed (20.0f, 300.0f, 100.0f), 100.0f, "Hz", hzText);
     addFloat  (IDs::spread, "Spread", { 0.0f, 2.0f }, 0.0f, "oct",
                [] (float v, int) { return String (v, 2) + " oct"; });
     addFloat  (IDs::mix, "Mix", { 0.0f, 1.0f }, 1.0f, "",
                [] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; });
-    addFloat  (IDs::output, juce::String::fromUTF8 ("Saída"), { -24.0f, 12.0f }, 0.0f, "dB",
+    addFloat  (IDs::output, "Output", { -24.0f, 12.0f }, 0.0f, "dB",
                [] (float v, int) { return (v >= 0 ? "+" : "") + String (v, 1) + " dB"; });
     addBool   (IDs::bypass, "Bypass", false);
 
     // v0.2
-    addBool   (IDs::dual, "Dual (L/R independentes)", false);
+    addBool   (IDs::dual, "Dual", false);
     addFloat  (IDs::cutoffR, "Cutoff R", skewed (20.0f, 20000.0f, 1000.0f), 20000.0f, "Hz", hzText);
-    addFloat  (IDs::resoR, String::fromUTF8 ("Ressonância R"), { 0.0f, 1.0f }, 0.0f, "",
+    addFloat  (IDs::resoR, "Resonance R", { 0.0f, 1.0f }, 0.0f, "",
                [] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; });
     addFloat  (IDs::driveR, "Drive R", { 0.0f, 24.0f }, 0.0f, "dB",
                [] (float v, int) { return "+" + String (v, 1) + " dB"; });
     auto octText = [] (float v, int) { return (v >= 0 ? "+" : "-") + String (std::abs (v), 1) + " oct"; };
-    addFloat  (IDs::lfoDepth, "LFO profundidade", { -4.0f, 4.0f }, 0.0f, "oct", octText);
-    addChoice (IDs::lfoShapeR, "LFO R forma", { "Seno", String::fromUTF8 ("Triângulo"), "Serra", "Quadrada", String::fromUTF8 ("Aleatório") }, 0);
-    addChoice (IDs::lfoDivR, String::fromUTF8 ("LFO R divisão"), kDivisions, 5);
-    addFloat  (IDs::lfoDepthR, "LFO R profundidade", { -4.0f, 4.0f }, 0.0f, "oct", octText);
+    addFloat  (IDs::lfoDepth, "LFO depth", { -4.0f, 4.0f }, 0.0f, "oct", octText);
+    addChoice (IDs::lfoShapeR, "LFO R shape", { "Sine", "Triangle", "Saw", "Square", "Random" }, 0);
+    addChoice (IDs::lfoDivR, "LFO R division", kDivisions, 5);
+    addFloat  (IDs::lfoDepthR, "LFO R depth", { -4.0f, 4.0f }, 0.0f, "oct", octText);
     addBool   (IDs::autoGain, "Auto Gain", false);
 
     return layout;
@@ -150,8 +150,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout BrasaProcessor::createLayout
 //==============================================================================
 BrasaProcessor::BrasaProcessor()
     : AudioProcessor (BusesProperties()
-                        .withInput  ("Entrada", juce::AudioChannelSet::stereo(), true)
-                        .withOutput (juce::String::fromUTF8 ("Saída"),   juce::AudioChannelSet::stereo(), true)),
+                        .withInput  ("Input", juce::AudioChannelSet::stereo(), true)
+                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "Brasa", createLayout())
 {
     pType = p (IDs::type);         pMode = p (IDs::mode);        pCutoff = p (IDs::cutoff);
@@ -229,7 +229,7 @@ void BrasaProcessor::prepareToPlay (double sr, int samplesPerBlock)
     resoSmoothR.reset (sr, 0.03);   resoSmoothR.setCurrentAndTargetValue (pResoR->load());
     driveSmoothR.reset (sr, 0.03);  driveSmoothR.setCurrentAndTargetValue (pDriveR->load());
     agIn = agOut = 1.0e-6f; agGain = 1.0f;
-    agCoef = (float) std::exp (-1.0 / (0.3 * sr));       // janela de ~300 ms
+    agCoef = (float) std::exp (-(double) maxBlock / (0.3 * sr));   // janela de ~300 ms (atualiza por bloco)
 
     freePpq = 0.0;
     freeLfoPhase = 0.0;
@@ -395,12 +395,10 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
                 const float e = envs[ch].process (dryBuffer.getSample (ch, i));
 
-                // matriz antiga (ENV/SEQ e outros destinos) continua valendo para quem já usou
-                const float src[3] = { 0.0f, e, sq };
+                // v0.2: só a sequência modula (o cutoff); a matriz antiga (LFO/ENV) não tem mais efeito
+                juce::ignoreUnused (e);
                 float sum[(int) ModDest::count] {};
-                for (int s = 0; s < 3; ++s)
-                    for (int d = 0; d < (int) ModDest::count; ++d)
-                        sum[d] += src[s] * amt[s][d];
+                sum[(int) ModDest::cutoff] = sq * amt[2][(int) ModDest::cutoff];
 
                 const float cutOct = l * lfoDepth[ch] + sum[(int) ModDest::cutoff] * kCutOct;
                 // com o cutoff no máximo o filtro "abre de vez" (vai além de 20 kHz), para não escurecer o som
@@ -443,6 +441,7 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             const int osN = (int) osBlock.getNumSamples();
 
             float heatAcc = 0.0f;
+            double colIn = 0.0, colOut = 0.0;     // energia antes/depois da saturação (para o Auto Gain)
             for (int ch = 0; ch < numCh; ++ch)
             {
                 // em Mid/Side, o canal fora do alvo passa direto (já atrasado igual pela sobreamostragem)
@@ -472,9 +471,9 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
                     }
 
                     float v = in * driveGain;
-                    if (satPre)  v = sat.process (v);
+                    if (satPre)  { const float a = v; v = sat.process (v); colIn += a * a; colOut += v * v; }
                     v = flt.process (v) * makeup;
-                    if (! satPre) v = sat.process (v);
+                    if (! satPre) { const float a = v; v = sat.process (v); colIn += a * a; colOut += v * v; }
 
                     x[j] = v + low;
                 }
@@ -484,6 +483,12 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             }
 
             oversampling->processSamplesDown (block);
+            // inclui o drive do filtro: o makeup já compensa parte; o resto entra aqui
+            if (satType != SatType::off && colIn > 1.0e-12 && colOut > 1.0e-12)
+            {
+                agIn  = agCoef * agIn  + (1.0f - agCoef) * (float) colIn;
+                agOut = agCoef * agOut + (1.0f - agCoef) * (float) colOut;
+            }
             heatState = 0.8f * heatState + 0.2f * juce::jlimit (0.0f, 1.0f, heatAcc / (float) numCh);
             uiHeat.store (satType != SatType::off ? heatState : 0.0f);
         }
@@ -520,8 +525,6 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
                 {
                     const float m = ctrl[ch][(int) ModDest::mix][i];
                     const float wet = sub.getSample (ch, i);
-                    agIn  = agCoef * agIn  + (1.0f - agCoef) * dry * dry;
-                    agOut = agCoef * agOut + (1.0f - agCoef) * wet * wet;
                     out = (dry * (1.0f - m) + wet * agGain * m) * outGain;
                 }
                 sub.setSample (ch, i, out);
@@ -533,8 +536,8 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             // Auto Gain: iguala o volume do processado ao da entrada (limite de ±18 dB, movimento lento)
             {
                 float target = 1.0f;
-                if (autoGain && ! bypassed && agOut > 1.0e-7f && agIn > 1.0e-7f)
-                    target = juce::jlimit (0.125f, 8.0f, std::sqrt (agIn / agOut));
+                if (autoGain && ! bypassed && satType != SatType::off && agOut > 1.0e-12f && agIn > 1.0e-12f)
+                    target = juce::jlimit (0.25f, 4.0f, std::sqrt (agIn / agOut));
                 agGain += (target - agGain) * 0.0005f;
             }
 
