@@ -97,9 +97,9 @@ public:
     void setParams (float cutoffHz, float resonance, FilterMode m, float bassComp = 0.0f) noexcept
     {
         // o acoplamento abaixa a frequência efetiva; tuneFactor corrige
-        const double fc = std::clamp ((double) cutoffHz * tuneFactor, 10.0, fs * 0.30);
-        const double gFull = 1.0 - std::exp (-2.0 * kPi * fc / fs);
-        g = (float) (gFull / kSubSteps);
+        const double fc = std::clamp ((double) cutoffHz * tuneFactor, 10.0, fs * 0.8);
+        // coeficiente por sub-passo (mantém a banda correta mesmo com cutoff alto)
+        g = (float) (1.0 - std::exp (-2.0 * kPi * fc / (fs * kSubSteps)));
         k = std::clamp (resonance, 0.0f, 1.0f) * kMaxFeedback;
         mode = m;
         bass = m == FilterMode::highPass ? 0.0f : std::clamp (bassComp, 0.0f, 1.0f);
@@ -147,9 +147,9 @@ public:
     #define BRASA_DIODE_KMAX 17.0f
    #endif
    #ifndef BRASA_DIODE_TUNE
-    #define BRASA_DIODE_TUNE 1.0
+    #define BRASA_DIODE_TUNE 1.93
    #endif
-    static constexpr int   kSubSteps    = 2;
+    static constexpr int   kSubSteps    = 8;
     static constexpr float kMaxFeedback = BRASA_DIODE_KMAX;
     static constexpr double tuneFactor  = BRASA_DIODE_TUNE;
 

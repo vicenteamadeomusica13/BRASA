@@ -54,6 +54,16 @@ namespace IDs
     inline constexpr const char* mix       = "mix";
     inline constexpr const char* output    = "output";
     inline constexpr const char* bypass    = "bypass";
+    // v0.2: modo Dual, segundo LFO e Auto Gain
+    inline constexpr const char* dual      = "dual";
+    inline constexpr const char* cutoffR   = "cutoffR";
+    inline constexpr const char* resoR     = "resoR";
+    inline constexpr const char* driveR    = "driveR";
+    inline constexpr const char* lfoDepth  = "lfoDepth";
+    inline constexpr const char* lfoShapeR = "lfoShapeR";
+    inline constexpr const char* lfoDivR   = "lfoDivR";
+    inline constexpr const char* lfoDepthR = "lfoDepthR";
+    inline constexpr const char* autoGain  = "autoGain";
 
     inline juce::String seqStep (int lane, int step)   { return "seq" + juce::String (lane == 0 ? "L" : "R") + juce::String (step + 1); }
 
@@ -137,6 +147,7 @@ public:
     //== dados para a interface (escritos no áudio, lidos na interface) ==
     std::atomic<int>   uiSeqStep { 0 };
     std::atomic<float> uiLfoPhase { 0.0f };          // fase do LFO (ciclos, canal L)
+    std::atomic<float> uiLfoPhaseR { 0.0f };         // fase do LFO do lado R
     std::atomic<float> uiModValue[2][(int) ModDest::count] {};   // valor final de cada destino, por canal
     std::atomic<float> uiCutoffHz[2] { { 1000.0f }, { 1000.0f } };
     std::atomic<float> uiHeat { 0.0f };               // nível de saturação efetiva 0..1
@@ -157,7 +168,8 @@ private:
                        *pLfoShape, *pLfoSync, *pLfoRate, *pLfoDiv, *pLfoPhase, *pLfoSmooth,
                        *pEnvAtk, *pEnvRel, *pSeqOn, *pSeqDiv, *pSeqGlide, *pSeqLink,
                        *pStereoMod, *pMsMode, *pMsTarget, *pBassOn, *pBassFreq,
-                       *pSpread, *pMix, *pOutput, *pBypass;
+                       *pSpread, *pMix, *pOutput, *pBypass,
+                       *pDual, *pCutoffR, *pResoR, *pDriveR, *pLfoDepth, *pLfoShapeR, *pLfoDivR, *pLfoDepthR, *pAutoGain;
     std::atomic<float>* pSeq[2][8] {};
     std::atomic<float>* pAmt[(int) ModSource::count][(int) ModDest::count] {};
     juce::AudioParameterBool* bypassParam = nullptr;
@@ -170,7 +182,7 @@ private:
     brasa::MultiFilter filters[2];
     brasa::Saturator saturators[2];
     brasa::LinkwitzRiley4 crossovers[2];
-    brasa::Lfo lfo;
+    brasa::Lfo lfos[2];
     brasa::EnvelopeFollower envs[2];
     brasa::Glide glides[2];
 
@@ -185,6 +197,9 @@ private:
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> cutoffSmooth;
     juce::SmoothedValue<float> resoSmooth, driveSmooth, satSmooth, mixSmooth, outSmooth, spreadSmooth;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> cutoffSmoothR;
+    juce::SmoothedValue<float> resoSmoothR, driveSmoothR;
+    float agIn = 1.0e-6f, agOut = 1.0e-6f, agGain = 1.0f, agCoef = 0.999f;
 
     // relógio próprio quando o DAW não está tocando
     double freePpq = 0.0;

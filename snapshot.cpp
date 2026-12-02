@@ -23,13 +23,17 @@ int main (int argc, char** argv)
     set (IDs::satType, 2.0f);
     set (IDs::satDrive, 9.0f);
     set (IDs::seqOn, 1.0f);
-    set (IDs::stereoMod, 1.0f);
-    set (IDs::seqLink, 0.0f);
-    set (IDs::modAmount (0, 0), 0.375f);
-    set (IDs::modAmount (0, 1), 0.2f);
-    set (IDs::modAmount (1, 2), 0.25f);
+    set (IDs::cutoff, 1200.0f);
+    set (IDs::dual, 1.0f);
+    set (IDs::cutoffR, 400.0f);
+    set (IDs::resoR, 0.4f);
+    set (IDs::tube, 4.0f);
+    set (IDs::lfoDepth, 1.5f);
+    set (IDs::lfoDiv, 3.0f);
+    set (IDs::lfoShapeR, 3.0f);
+    set (IDs::lfoDivR, 6.0f);
+    set (IDs::lfoDepthR, 0.8f);
     set (IDs::modAmount (2, 0), 0.5f);
-    set (IDs::modAmount (2, 3), -0.17f);
     const float lanes[2][8] = { { 0.9f, -0.3f, 0.6f, 0.1f, -0.8f, 0.4f, 1.0f, -0.5f },
                                 { -0.4f, 0.7f, 0.2f, -0.9f, 0.5f, 0.0f, -0.2f, 0.8f } };
     for (int l = 0; l < 2; ++l)
@@ -57,7 +61,7 @@ int main (int argc, char** argv)
     ed->setSize (BrasaEditor::baseW, BrasaEditor::baseH);
 
     // deixa os timers da interface rodarem um pouco
-    juce::MessageManager::getInstance()->runDispatchLoopUntil (400);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (2500);
 
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
     juce::File outFile (juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "brasa.png"));

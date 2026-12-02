@@ -4,11 +4,12 @@ using namespace ui;
 
 namespace
 {
-    const char* satDescriptions[4][4] = {
-        { "Sem saturação", "", "", "" },
-        { "Fita 7.5 ips · grave gordo, agudo macio", "Fita 15 ips · equilíbrio clássico", "Fita 30 ips · aberta, punch preciso", "" },
-        { "12AX7 · triodo de pré, harmônicos pares", "12AT7 · triodo médio, limpo e macio", "EL34 · pentodo, médios agressivos", "6L6 · pentodo, redondo com headroom" },
-        { "Núcleo de níquel · rápido e aberto", "Núcleo de aço · grave denso e escuro", "", "" }
+    const char* satDescriptions[4][5] = {
+        { "Sem saturação", "", "", "", "" },
+        { "Fita 7.5 ips · grave gordo, agudo macio", "Fita 15 ips · equilíbrio clássico", "Fita 30 ips · aberta, punch preciso", "", "" },
+        { "12AX7 · triodo de pré, harmônicos pares", "12AT7 · triodo médio, limpo e macio", "EL34 · pentodo, médios agressivos",
+          "6L6 · pentodo, redondo com headroom", "6386 · variable-mu (Fairchild 670), macia e progressiva" },
+        { "Núcleo de níquel · rápido e aberto", "Núcleo de aço · grave denso e escuro", "", "", "" }
     };
 
     void paintWood (juce::Graphics& g, juce::Rectangle<float> r, bool left)
@@ -71,7 +72,6 @@ void ABKeys::mouseDown (const juce::MouseEvent& e)
 void BypassSwitch::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    // lâmpada piloto: acesa quando o efeito está ativo
     paintLamp (g, { r.getX() + 11.0f, r.getCentreY() }, 13.0f, ! bypassed);
 
     auto plate = juce::Rectangle<float> (34.0f, 44.0f).withCentre ({ r.getRight() - 19.0f, r.getCentreY() });
@@ -85,7 +85,6 @@ void BypassSwitch::paint (juce::Graphics& g)
                                              juce::Colour (0xff111010), plate.getCentreX() + 10.0f, plate.getCentreY() + 10.0f, true));
     g.fillEllipse (juce::Rectangle<float> (18.0f, 18.0f).withCentre (plate.getCentre()));
 
-    // alavanca: para cima = ativo, para baixo = bypass
     auto lever = juce::Rectangle<float> (8.0f, 22.0f).withCentre (plate.getCentre().translated (0.0f, bypassed ? 8.0f : -8.0f));
     g.setColour (juce::Colours::black.withAlpha (0.5f));
     g.fillRoundedRectangle (lever.translated (0.0f, 2.0f), 4.0f);
@@ -93,82 +92,81 @@ void BypassSwitch::paint (juce::Graphics& g)
     g.fillRoundedRectangle (lever, 4.0f);
     g.setColour (juce::Colour (0xffe8e5df));
     g.fillRoundedRectangle (lever.reduced (2.5f, 1.0f).withX (lever.getX() + 2.0f).withWidth (2.5f), 1.0f);
-
 }
 
 //==============================================================================
 BrasaContent::BrasaContent (BrasaProcessor& p)
     : proc (p),
+      autoGain (prm (IDs::autoGain), "AUTO GAIN"),
       ab (p),
       bypass (prm (IDs::bypass)),
 
       filterType (prm (IDs::type), { "RUBBER", "LADDER", "SCREAM", "CREAM", "CLEAN" }),
       filterMode (prm (IDs::mode), { "LP", "BP", "HP" }),
       cleanSlope (prm (IDs::slope), { "6 dB", "12 dB" }),
+      linkMode (prm (IDs::dual), { "LINK", "DUAL" }),
+      msMode (prm (IDs::msMode), { "L/R", "M/S" }),
+      sideTabs ({ "L", "R" }),
       curve (p),
       cutoff (p.apvts, IDs::cutoff, "Cutoff"),
       reso (p.apvts, IDs::reso, "Resson."),
       drive (p.apvts, IDs::drive, "Drive"),
+      cutoffR (p.apvts, IDs::cutoffR, "Cutoff · R"),
+      resoR (p.apvts, IDs::resoR, "Resson. · R"),
+      driveR (p.apvts, IDs::driveR, "Drive · R"),
       grave (p.apvts, IDs::grave, "Grave"),
 
       satType (prm (IDs::satType), { "OFF", "FITA", T ("VÁLVULA"), "TRAFO" }),
       satPos (prm (IDs::satPos), { T ("PRÉ"), T ("PÓS") }),
-      tube (prm (IDs::tube), { "12AX7", "12AT7", "EL34", "6L6" }),
+      tube (prm (IDs::tube), { "12AX7", "12AT7", "EL34", "6L6", "6386" }),
       tape (prm (IDs::tape), { "7.5 IPS", "15 IPS", "30 IPS" }),
       core (prm (IDs::core), { T ("NÍQUEL"), T ("AÇO") }),
       satDrive (p.apvts, IDs::satDrive, "Drive"),
 
-      modTabs ({ "LFO", "ENV", "SEQ" }),
-      lfoShape (prm (IDs::lfoShape), { "1", "2", "3", "4", "5" }),
-      modView (p),
-      lfoRate (p.apvts, IDs::lfoRate, "Taxa", Knob::Layout::horizontal),
-      lfoDiv (p.apvts, IDs::lfoDiv, T ("Divisão"), Knob::Layout::horizontal),
-      lfoPhase (p.apvts, IDs::lfoPhase, "Fase L/R", Knob::Layout::horizontal),
-      lfoSmooth (p.apvts, IDs::lfoSmooth, "Forma", Knob::Layout::horizontal),
-      envAtk (p.apvts, IDs::envAtk, "Ataque", Knob::Layout::horizontal),
-      envRel (p.apvts, IDs::envRel, "Release", Knob::Layout::horizontal),
-      lfoSync (prm (IDs::lfoSync), "SYNC"),
-      matrix (p),
+      lfoViewL (p, 0), lfoViewR (p, 1),
+      lfoDivL (p.apvts, IDs::lfoDiv, "Taxa"),
+      lfoDepthL (p.apvts, IDs::lfoDepth, "Prof."),
+      lfoDivR (p.apvts, IDs::lfoDivR, "Taxa"),
+      lfoDepthR (p.apvts, IDs::lfoDepthR, "Prof."),
+      lfoShapeL (prm (IDs::lfoShape), { "1", "2", "3", "4", "5" }),
+      lfoShapeR (prm (IDs::lfoShapeR), { "1", "2", "3", "4", "5" }),
 
       seqOn (prm (IDs::seqOn), "SEQ ON"),
-      seqLink (prm (IDs::seqLink), "L/R JUNTOS"),
       seqDiv (prm (IDs::seqDiv), { "1/8", "1/16", "1/32", "1/8T" }, { 5, 6, 7, 9 }),
       seqLanes (p),
       seqGlide (p.apvts, IDs::seqGlide, "Glide", Knob::Layout::horizontal),
       seqDepth (p.apvts, IDs::modAmount (2, 0), "Prof. cutoff", Knob::Layout::horizontal),
 
-      spread (p.apvts, IDs::spread, "Spread"),
       mix (p.apvts, IDs::mix, "Mix"),
       output (p.apvts, IDs::output, T ("Saída")),
       bassFreq (p.apvts, IDs::bassFreq, "Freq.", Knob::Layout::horizontal),
-      stereoMod (prm (IDs::stereoMod), T ("MOD ESTÉREO")),
-      bassOn (prm (IDs::bassOn), "PROT. GRAVE"),
-      msMode (prm (IDs::msMode), { "L/R", "M/S" }),
-      msTarget (prm (IDs::msTarget), { "M+S", "MID", "SIDE" })
+      bassOn (prm (IDs::bassOn), "PROT. GRAVE")
 {
     setLookAndFeel (&lnf);
 
-    lfoShape.setIconPainter (paintWaveIcon);
+    lfoShapeL.setIconPainter (paintWaveIcon);
+    lfoShapeR.setIconPainter (paintWaveIcon);
 
-    for (auto* k : { &cutoff, &reso, &drive, &grave }) k->setKnobSize (64);
+    for (auto* k : { &cutoff, &reso, &drive, &cutoffR, &resoR, &driveR, &grave }) k->setKnobSize (62);
     satDrive.setKnobSize (68);
-    for (auto* k : { &lfoRate, &lfoDiv, &lfoPhase, &lfoSmooth, &envAtk, &envRel, &seqGlide, &seqDepth, &bassFreq }) k->setKnobSize (40);
-    for (auto* k : { &spread, &mix, &output }) k->setKnobSize (50);
+    for (auto* k : { &lfoDivL, &lfoDepthL, &lfoDivR, &lfoDepthR }) k->setKnobSize (36);
+    for (auto* k : { &seqGlide, &seqDepth, &bassFreq }) k->setKnobSize (36);
+    for (auto* k : { &mix, &output }) k->setKnobSize (54);
 
-    juce::Component* all[] = { &ab, &bypass,
-                               &filterType, &filterMode, &curve, &cleanSlope, &cutoff, &reso, &drive, &grave,
-                               &satType, &satPos, &tube, &tape, &core, &satDrive, &vu,
-                               &modTabs, &lfoShape, &modView, &lfoRate, &lfoDiv, &lfoPhase, &lfoSmooth, &envAtk, &envRel, &lfoSync, &matrix,
-                               &seqOn, &seqLink, &seqDiv, &seqLanes, &seqGlide, &seqDepth,
-                               &spread, &mix, &output, &bassFreq, &stereoMod, &bassOn, &msMode, &msTarget };
+    juce::Component* all[] = { &autoGain, &ab, &bypass,
+                               &filterType, &filterMode, &curve, &cleanSlope, &linkMode, &msMode, &sideTabs,
+                               &cutoff, &reso, &drive, &cutoffR, &resoR, &driveR, &grave,
+                               &satType, &satPos, &tube, &tape, &core, &satDrive, &tubeGlow,
+                               &lfoViewL, &lfoViewR, &lfoDivL, &lfoDepthL, &lfoDivR, &lfoDepthR, &lfoShapeL, &lfoShapeR,
+                               &seqOn, &seqDiv, &seqLanes, &seqGlide, &seqDepth,
+                               &mix, &output, &bassFreq, &bassOn };
     for (auto* c : all)
         addAndMakeVisible (c);
 
-    modTabs.onChange = [this] (int i) { setModSource (i); };
-    matrix.onSourceClicked = [this] (int s) { modTabs.setIndex (s); };
-    setModSource (0);
+    sideTabs.onChange = [this] (int i) { editSide = i; updateVisibility(); repaint(); };
 
     setSize (BrasaEditor::baseW, BrasaEditor::baseH);
+    setupTooltips();
     updateVisibility();
     startTimerHz (30);
 }
@@ -176,35 +174,91 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
 BrasaContent::~BrasaContent()
 {
     stopTimer();
+    if (tooltips) tooltips->setLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
 }
 
-void BrasaContent::setModSource (int s)
+//==============================================================================
+void BrasaContent::setupTooltips()
 {
-    modSource = s;
-    modView.setSource (s);
-    matrix.setHighlightedSource (s);
-    updateVisibility();
+    tooltips = std::make_unique<juce::TooltipWindow> (this, 450);
+    tooltips->setLookAndFeel (&lnf);
+
+    autoGain.setTooltip (T ("AUTO GAIN\nMantém o volume de saída igual ao de entrada, para comparar com o bypass de forma justa."));
+    ab.setTooltip (T ("A / B\nCompare dois ajustes diferentes."));
+    bypass.setTooltip (T ("BYPASS\nAlavanca para cima = ligado. Para baixo = sinal original."));
+
+    filterType.setTips ({
+        T ("RUBBER — diode ladder (estilo Roland TB-303)\nRessonância elástica, \"chiclete\". Ótimo para acid e squelch; não pesa no grave."),
+        T ("LADDER — transistor ladder (estilo Moog)\n24 dB/oct encorpado e cheio. Auto-oscila afinado no máximo da ressonância."),
+        T ("SCREAM — Sallen-Key com diodo (estilo Korg MS-20)\n12 dB/oct. A ressonância grita e satura em vez de explodir."),
+        T ("CREAM — cascata OTA (chip SSM2040, Kobol / Prophet-5)\n24 dB/oct com ressonância mais redonda e cremosa."),
+        T ("CLEAN — filtro linear\nSem ressonância e sem cor. Corte suave de 6 ou 12 dB/oct, como filtro de DJ ou de master.") });
+    filterMode.setTips ({ T ("LP — passa-baixas\nCorta os agudos acima do cutoff."),
+                          T ("BP — passa-banda\nDeixa passar só a faixa em volta do cutoff."),
+                          T ("HP — passa-altas\nCorta os graves abaixo do cutoff.") });
+    cleanSlope.setTips ({ T ("6 dB/oct\nCorte bem suave, quase transparente."), T ("12 dB/oct\nCorte suave e mais definido, sem pico.") });
+    linkMode.setTips ({ T ("LINK\nUm filtro só controla os dois lados."),
+                        T ("DUAL\nL e R viram dois filtros independentes, cada um com seu cutoff, ressonância, drive e LFO.") });
+    msMode.setTips ({ T ("L/R\nNo DUAL, um filtro para a esquerda e outro para a direita."),
+                      T ("M/S\nNo DUAL, um filtro para o meio (mono) e outro para os lados.") });
+    sideTabs.setTips ({ T ("EDITAR L\nOs botões do VCF e do LFO mostram o lado L (ou o meio, em M/S)."),
+                        T ("EDITAR R\nOs botões do VCF e do LFO mostram o lado R (ou os lados, em M/S).") });
+    for (auto* k : { &cutoff, &cutoffR }) k->setTip (T ("CUTOFF\nFrequência de corte do filtro (20 Hz a 20 kHz)."));
+    for (auto* k : { &reso, &resoR }) k->setTip (T ("RESSONÂNCIA\nRealça a região do corte. No máximo, Ladder, Scream e Cream auto-oscilam."));
+    for (auto* k : { &drive, &driveR }) k->setTip (T ("DRIVE do filtro\nEmpurra o sinal dentro do próprio filtro: a ressonância comprime e quebra. Em zero não colore."));
+    grave.setTip (T ("GRAVE\nRepõe o grave que a ressonância rouba. 0% = comportamento original, 100% = grave intacto."));
+
+    satType.setTips ({
+        T ("OFF\nSem saturação."),
+        T ("FITA — gravador de rolo\nCompressão macia, head bump no grave e agudo arredondado."),
+        T ("VÁLVULA — estágio valvulado\nHarmônicos e calor; escolha o modelo de válvula abaixo."),
+        T ("TRAFO — transformador de áudio\nSatura principalmente o grave, dá densidade e peso.") });
+    satPos.setTips ({ T ("PRÉ — antes do filtro\nA saturação gera harmônicos e o filtro esculpe depois."),
+                      T ("PÓS — depois do filtro\nA saturação colore o som já filtrado (inclusive a ressonância).") });
+    tube.setTips ({ T ("12AX7 — triodo de pré, ganho alto\nAssimétrico, harmônicos pares; quente e cheio."),
+                    T ("12AT7 — triodo de ganho médio\nMais limpo e macio, satura com delicadeza."),
+                    T ("EL34 — pentodo de potência (britânico)\nJoelho duro, harmônicos ímpares, médios agressivos."),
+                    T ("6L6 — pentodo de potência (americano)\nMais headroom, redondo e encorpado."),
+                    T ("6386 — triodo variable-mu (Fairchild 670)\nO ganho cai aos poucos com o nível: saturação muito macia e progressiva.") });
+    tape.setTips ({ T ("7.5 IPS\nVelocidade baixa: grave gordo, agudo mais escuro."),
+                    T ("15 IPS\nO equilíbrio clássico de estúdio."),
+                    T ("30 IPS\nVelocidade alta: aberta, punch preciso.") });
+    core.setTips ({ T ("NÍQUEL\nNúcleo rápido e aberto; satura pouco o grave."),
+                    T ("AÇO\nNúcleo denso: grave mais comprimido, escuro e pesado.") });
+    satDrive.setTip (T ("DRIVE da saturação\nQuanto a fita/válvula/trafo é empurrado. O volume é compensado automaticamente."));
+    tubeGlow.setTooltip (T ("CALOR\nO filamento acende conforme a saturação esquenta."));
+
+    for (auto* k : { &lfoDivL, &lfoDivR }) k->setTip (T ("TAXA\nVelocidade do LFO, no tempo do DAW."));
+    for (auto* k : { &lfoDepthL, &lfoDepthR }) k->setTip (T ("PROFUNDIDADE\nQuanto o LFO move o cutoff, em oitavas. No meio = desligado."));
+    for (auto* s : { &lfoShapeL, &lfoShapeR })
+        s->setTips ({ T ("Seno"), T ("Triângulo"), T ("Serra"), T ("Quadrada"), T ("Aleatório (sample & hold)") });
+
+    seqOn.setTooltip (T ("SEQ ON\nLiga o sequenciador de 8 passos (no DUAL, L e R têm linhas próprias)."));
+    seqDiv.setTips ({ T ("1/8"), T ("1/16"), T ("1/32"), T ("1/8 tercina") });
+    seqLanes.setTooltip (T ("PASSOS\nArraste para desenhar cada passo; duplo clique zera."));
+    seqGlide.setTip (T ("GLIDE\nDesliza de um passo para o outro em vez de pular."));
+    seqDepth.setTip (T ("PROF. CUTOFF\nQuanto a sequência move o cutoff."));
+
+    mix.setTip (T ("MIX\nProporção entre o sinal original e o processado (sem cancelamento de fase)."));
+    output.setTip (T ("SAÍDA\nVolume final."));
+    bassOn.setTooltip (T ("PROTEÇÃO DE GRAVE\nAbaixo da frequência escolhida o sinal não passa por filtro nem saturação."));
+    bassFreq.setTip (T ("FREQ.\nAté onde o grave fica protegido."));
 }
 
 //==============================================================================
 void BrasaContent::paint (juce::Graphics& g)
 {
     g.fillAll (col::bg);
-
-    // laterais de madeira
     paintWood (g, { 0.0f, 0.0f, 30.0f, 800.0f }, true);
     paintWood (g, { 1250.0f, 0.0f, 30.0f, 800.0f }, false);
 
-    // painel frontal com textura escovada
     auto f = face.toFloat();
     g.setColour (col::panel);
     g.fillRect (f);
     g.setColour (juce::Colours::white.withAlpha (0.012f));
     for (float y = f.getY(); y < f.getBottom(); y += 3.0f)
         g.fillRect (f.getX(), y, f.getWidth(), 1.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.06f));
-    g.drawHorizontalLine ((int) f.getY(), f.getX(), f.getRight());
 
     for (auto c : { juce::Point<float> (f.getX() + 13.0f, 11.0f), juce::Point<float> (f.getRight() - 13.0f, 11.0f),
                     juce::Point<float> (f.getX() + 13.0f, f.getBottom() - 11.0f), juce::Point<float> (f.getRight() - 13.0f, f.getBottom() - 11.0f) })
@@ -214,145 +268,93 @@ void BrasaContent::paint (juce::Graphics& g)
 
     paintSection (g, filterSec.toFloat(), "VCF");
     paintSection (g, satSec.toFloat(), "SAT");
-    paintSection (g, modSec.toFloat(), "MOD");
+    paintSection (g, lfoSec.toFloat(), "LFO");
     paintSection (g, seqSec.toFloat(), "SEQ");
     paintSection (g, outSec.toFloat(), "OUT");
 
-    // SAT: rótulo da fileira de modelos e descrição
+    // faixa ESTÉREO
+    {
+        auto b = stereoBar.toFloat();
+        g.setColour (col::print.withAlpha (0.04f));
+        g.fillRoundedRectangle (b, 3.0f);
+        g.setColour (col::print.withAlpha (0.12f));
+        g.drawRoundedRectangle (b.reduced (0.5f), 3.0f, 1.0f);
+        drawPrint (g, T ("ESTÉREO"), b.withX (b.getX() + 10.0f).withWidth (70.0f), 8.0f, col::printDim, juce::Justification::centredLeft);
+        if (sideTabs.isVisible())
+            drawPrint (g, "EDITANDO", juce::Rectangle<float> ((float) sideTabs.getX() - 86.0f, b.getY(), 80.0f, b.getHeight()),
+                       8.0f, col::printDim, juce::Justification::centredRight);
+    }
+
+    // SAT: descrição do modelo
     {
         const int st = satType.getSelectedValue();
-        const char* rowLabel = st == 1 ? "FITA" : st == 2 ? "VÁLVULA" : st == 3 ? "NÚCLEO" : "";
-        const auto sub = tube.getBounds().toFloat();
-        drawPrint (g, T (rowLabel), juce::Rectangle<float> ((float) satSec.getX() + 18.0f, sub.getY(), 70.0f, sub.getHeight() - 4.0f),
-                   8.0f, col::printDim, juce::Justification::centredLeft);
         const int idx = st == 1 ? tape.getSelectedValue() : st == 2 ? tube.getSelectedValue() : st == 3 ? core.getSelectedValue() : 0;
+        const auto sub = tube.getBounds().toFloat();
         g.setColour (col::printDim);
         g.setFont (sans (14.0f));
-        g.drawText (T (satDescriptions[juce::jlimit (0, 3, st)][juce::jlimit (0, 3, idx)]),
-                    juce::Rectangle<float> (sub.getX(), sub.getBottom() + 4.0f, (float) satSec.getRight() - 18.0f - sub.getX(), 18.0f),
-                    juce::Justification::centredLeft);
+        g.drawText (T (satDescriptions[juce::jlimit (0, 3, st)][juce::jlimit (0, 4, idx)]),
+                    juce::Rectangle<float> (sub.getX(), sub.getBottom() + 4.0f, sub.getWidth(), 18.0f), juce::Justification::centredLeft);
     }
 
-    // separadores serigrafados
-    g.setColour (col::print.withAlpha (0.2f));
-    const auto mtx = matrix.getBounds();
-    g.fillRect (juce::Rectangle<float> ((float) modSec.getX() + 16.0f, (float) mtx.getY() - 8.0f, (float) modSec.getWidth() - 32.0f, 1.5f));
-    const auto seqBottom = seqGlide.getBounds();
-    g.fillRect (juce::Rectangle<float> ((float) seqSec.getX() + 16.0f, (float) seqBottom.getY() - 6.0f, (float) seqSec.getWidth() - 32.0f, 1.5f));
-    const auto outRows = stereoMod.getBounds();
-    g.fillRect (juce::Rectangle<float> ((float) outSec.getX() + 14.0f, (float) outRows.getY() - 10.0f, (float) outSec.getWidth() - 28.0f, 1.5f));
-
-    // OUT: rótulos das fileiras
-    auto rowLabel = [&] (juce::Component& c, const juce::String& s)
+    // LFO: rótulos L / R e forma
+    drawPrint (g, "L", lfoViewL.getBounds().toFloat().withX ((float) lfoSec.getX() + 16.0f).withWidth (16.0f), 12.0f, col::print, juce::Justification::centredLeft, 0.0f);
+    drawPrint (g, "R", lfoViewR.getBounds().toFloat().withX ((float) lfoSec.getX() + 16.0f).withWidth (16.0f), 12.0f,
+               proc.apvts.getRawParameterValue (IDs::dual)->load() > 0.5f ? col::print : col::printDim.withAlpha (0.5f),
+               juce::Justification::centredLeft, 0.0f);
     {
-        drawPrint (g, s, juce::Rectangle<float> ((float) outSec.getX() + 16.0f, (float) c.getY(), 70.0f, (float) c.getHeight() - 4.0f),
+        const auto sh = lfoShapeL.getBounds().toFloat();
+        const bool dual = proc.apvts.getRawParameterValue (IDs::dual)->load() > 0.5f;
+        drawPrint (g, dual ? (editSide == 0 ? T ("FORMA · L") : T ("FORMA · R")) : T ("FORMA"),
+                   juce::Rectangle<float> ((float) lfoSec.getX() + 16.0f, sh.getY(), 100.0f, sh.getHeight() - 4.0f),
                    8.0f, col::printDim, juce::Justification::centredLeft);
-    };
-    rowLabel (stereoMod, T ("L ≠ R"));
-    rowLabel (msMode, "MODO");
-    rowLabel (msTarget, "ALVO");
-
-    if (modSource == 2)
-    {
-        g.setColour (col::printDim);
-        g.setFont (sans (14.0f));
-        g.drawFittedText (T ("Os passos ficam na seção SEQ. Aqui você liga os pinos da linha SEQ na matriz."),
-                          lfoSync.getBounds().withRight (modSec.getRight() - 18), juce::Justification::centredLeft, 2);
     }
+
+    // separadores
+    g.setColour (col::print.withAlpha (0.2f));
+    g.fillRect (juce::Rectangle<float> ((float) seqSec.getX() + 16.0f, (float) seqGlide.getY() - 6.0f, (float) seqSec.getWidth() - 32.0f, 1.5f));
+    g.fillRect (juce::Rectangle<float> ((float) outSec.getX() + 14.0f, (float) bassOn.getY() - 12.0f, (float) outSec.getWidth() - 28.0f, 1.5f));
 }
 
 void BrasaContent::paintHeader (juce::Graphics& g)
 {
     auto h = header.toFloat();
-    g.setColour (col::print.withAlpha (0.35f));
+    g.setColour (col::print.withAlpha (0.3f));
     g.fillRect (h.getX(), h.getBottom() - 1.5f, h.getWidth(), 1.5f);
 
-    auto brand = h.withTrimmedLeft (14.0f).withWidth (360.0f);
-    drawPrint (g, "BRASA", brand.withTrimmedBottom (22.0f).withTrimmedTop (6.0f), 26.0f, col::print, juce::Justification::bottomLeft, 0.3f);
-    drawPrint (g, T ("PENTA FILTER · SATURAÇÃO · SEQUÊNCIA"), brand.withTrimmedTop (h.getHeight() - 26.0f).withHeight (14.0f),
-               9.0f, col::printDim, juce::Justification::centredLeft, 0.3f);
-
-    // fluxo de sinal serigrafado: IN → SAT → VCF → SAT → OUT
-    const int st = satType.getSelectedValue();
-    const bool pre = satPos.getSelectedValue() == 0;
-    struct Block { const char* name; int state; };   // 0 contorno, 1 aceso, 2 inativo
-    const Block blocks[] = { { "IN", 0 }, { "SAT", st != 0 && pre ? 1 : 2 }, { "VCF", 0 }, { "SAT", st != 0 && ! pre ? 1 : 2 }, { "OUT", 0 } };
-    auto fnt = display (9.0f).withExtraKerningFactor (0.12f);
-    float total = 0.0f;
-    float widths[5];
-    for (int i = 0; i < 5; ++i) { widths[i] = juce::GlyphArrangement::getStringWidth (fnt, blocks[i].name) + 20.0f; total += widths[i]; }
-    const float link = 24.0f;
-    total += link * 4.0f;
-    float x = h.getCentreX() - total * 0.5f + 10.0f;
-    const float y = h.getCentreY() - 13.0f;
-    for (int i = 0; i < 5; ++i)
-    {
-        auto b = juce::Rectangle<float> (x, y, widths[i], 24.0f);
-        const float dashes[] = { 3.0f, 3.0f };
-        if (blocks[i].state == 1)
-        {
-            g.setColour (col::print);
-            g.fillRect (b);
-            g.setColour (col::panel);
-        }
-        else if (blocks[i].state == 2)
-        {
-            g.setColour (col::print.withAlpha (0.35f));
-            g.drawDashedLine ({ b.getX(), b.getY(), b.getRight(), b.getY() }, dashes, 2, 1.5f);
-            g.drawDashedLine ({ b.getX(), b.getBottom(), b.getRight(), b.getBottom() }, dashes, 2, 1.5f);
-            g.drawDashedLine ({ b.getX(), b.getY(), b.getX(), b.getBottom() }, dashes, 2, 1.5f);
-            g.drawDashedLine ({ b.getRight(), b.getY(), b.getRight(), b.getBottom() }, dashes, 2, 1.5f);
-            g.setColour (col::printDim);
-        }
-        else
-        {
-            g.setColour (col::print.withAlpha (0.7f));
-            g.drawRect (b, 1.5f);
-            g.setColour (col::print);
-        }
-        g.setFont (fnt);
-        g.drawText (blocks[i].name, b, juce::Justification::centred, false);
-        x = b.getRight();
-        if (i < 4)
-        {
-            g.setColour (col::print.withAlpha (0.7f));
-            g.fillRect (x, b.getCentreY() - 0.75f, link, 1.5f);
-            x += link;
-        }
-    }
-
-    // sobreamostragem e latência
-    auto info = juce::Rectangle<float> ((float) ab.getX() - 200.0f, h.getY() + 14.0f, 186.0f, h.getHeight() - 28.0f);
-    drawPhosphorText (g, T ("4× · FASE LINEAR"), info.withHeight (18.0f), 14.0f, juce::Justification::right);
-    drawPrint (g, juce::String (proc.latencySamples.load()) + " AMOSTRAS", info.withTrimmedTop (20.0f), 8.0f, col::printDim, juce::Justification::right, 0.2f);
+    auto brand = h.withTrimmedLeft (12.0f);
+    drawPrint (g, "BRASA", brand.withWidth (190.0f), 26.0f, col::print, juce::Justification::centredLeft, 0.3f);
+    drawPrint (g, "PENTA FILTER", brand.withTrimmedLeft (200.0f).withWidth (200.0f).translated (0.0f, 4.0f),
+               9.0f, col::printDim, juce::Justification::centredLeft, 0.32f);
 }
 
 //==============================================================================
 void BrasaContent::resized()
 {
     face = { 30, 0, 1220, 800 };
-    auto inner = face.reduced (20, 18);
-    header = inner.removeFromTop (64);
-    inner.removeFromTop (16);
+    auto inner = face.reduced (22, 18);
+    header = inner.removeFromTop (58);
+    inner.removeFromTop (18);
 
-    auto row1 = inner.removeFromTop (326);
-    filterSec = row1.removeFromLeft (712);
-    row1.removeFromLeft (14);
+    auto row1 = inner.removeFromTop (362);
+    filterSec = row1.removeFromLeft (710);
+    row1.removeFromLeft (16);
     satSec = row1;
 
-    inner.removeFromTop (16);
-    modSec = inner.removeFromLeft (454);
-    inner.removeFromLeft (14);
-    seqSec = inner.removeFromLeft (414);
-    inner.removeFromLeft (14);
+    inner.removeFromTop (18);
+    lfoSec = inner.removeFromLeft (446);
+    inner.removeFromLeft (16);
+    seqSec = inner.removeFromLeft (446);
+    inner.removeFromLeft (16);
     outSec = inner;
 
     // cabeçalho
     {
-        auto h = header.reduced (14, 0);
+        auto h = header.reduced (12, 0);
         bypass.setBounds (h.removeFromRight (64).withSizeKeepingCentre (64, 48));
-        h.removeFromRight (22);
+        h.removeFromRight (18);
         ab.setBounds (h.removeFromRight (90).withSizeKeepingCentre (90, 34));
+        h.removeFromRight (12);
+        autoGain.setBounds (h.removeFromRight (128).withSizeKeepingCentre (128, 34));
     }
 
     // VCF
@@ -364,16 +366,26 @@ void BrasaContent::resized()
         filterType.setBounds (keys.removeFromLeft (440));
         r.removeFromTop (10);
 
+        stereoBar = r.removeFromTop (44);
+        auto sb = stereoBar.reduced (10, 5).withTrimmedLeft (74);
+        linkMode.setBounds (sb.removeFromLeft (130));
+        sb.removeFromLeft (10);
+        msMode.setBounds (sb.removeFromLeft (120));
+        sideTabs.setBounds (sb.removeFromRight (90));
+        r.removeFromTop (12);
+
         auto knobs = r.removeFromRight (236);
         r.removeFromRight (14);
         curve.setBounds (r);
         cleanSlope.setBounds (r.getRight() - 150, r.getBottom() - 54, 130, 34);
 
         const int cw = knobs.getWidth() / 2, chh = knobs.getHeight() / 2;
-        cutoff.setBounds (knobs.getX(),      knobs.getY(),        cw, chh);
-        reso.setBounds   (knobs.getX() + cw, knobs.getY(),        cw, chh);
-        drive.setBounds  (knobs.getX(),      knobs.getY() + chh,  cw, chh);
-        grave.setBounds  (knobs.getX() + cw, knobs.getY() + chh,  cw, chh);
+        const juce::Rectangle<int> cells[4] = { { knobs.getX(), knobs.getY(), cw, chh }, { knobs.getX() + cw, knobs.getY(), cw, chh },
+                                                { knobs.getX(), knobs.getY() + chh, cw, chh }, { knobs.getX() + cw, knobs.getY() + chh, cw, chh } };
+        cutoff.setBounds (cells[0]);  cutoffR.setBounds (cells[0]);
+        reso.setBounds (cells[1]);    resoR.setBounds (cells[1]);
+        drive.setBounds (cells[2]);   driveR.setBounds (cells[2]);
+        grave.setBounds (cells[3]);
     }
 
     // SAT
@@ -384,41 +396,36 @@ void BrasaContent::resized()
         keys.removeFromRight (12);
         satType.setBounds (keys);
         r.removeFromTop (12);
-        auto sub = r.removeFromTop (34).withTrimmedLeft (72);
+        auto sub = r.removeFromTop (34);
         tube.setBounds (sub);
-        tape.setBounds (sub.withWidth (sub.getWidth() * 3 / 4));
-        core.setBounds (sub.withWidth (sub.getWidth() / 2));
-        r.removeFromTop (30);
-        satDrive.setBounds (r.removeFromLeft (104).withSizeKeepingCentre (104, 112));
-        r.removeFromLeft (14);
-        vu.setBounds (r.withSizeKeepingCentre (r.getWidth(), juce::jmin (r.getHeight(), 136)));
+        tape.setBounds (sub.withWidth (sub.getWidth() * 3 / 5));
+        core.setBounds (sub.withWidth (sub.getWidth() * 2 / 5));
+        r.removeFromTop (28);
+        satDrive.setBounds (r.removeFromLeft (150).withSizeKeepingCentre (110, 118));
+        tubeGlow.setBounds (r);
     }
 
-    // MOD
+    // LFO
     {
-        auto r = modSec.withTrimmedTop (22).withTrimmedBottom (12).reduced (16, 0);
-        auto keys = r.removeFromTop (34);
-        modTabs.setBounds (keys.removeFromLeft (168));
-        lfoShape.setBounds (keys.removeFromRight (232));
-        r.removeFromTop (8);
-
-        auto screenRow = r.removeFromTop (96);
-        auto side = screenRow.removeFromRight (128);
-        screenRow.removeFromRight (6);
-        modView.setBounds (screenRow);
-        lfoRate.setBounds (side.removeFromTop (48));
-        lfoDiv.setBounds (lfoRate.getBounds());
-        envAtk.setBounds (lfoRate.getBounds());
-        lfoPhase.setBounds (side.withTrimmedTop (0).removeFromTop (48));
-        envRel.setBounds (lfoPhase.getBounds());
-        r.removeFromTop (6);
-
-        auto row = r.removeFromTop (40);
-        lfoSync.setBounds (row.removeFromLeft (84).withSizeKeepingCentre (84, 34));
-        row.removeFromLeft (14);
-        lfoSmooth.setBounds (row.removeFromLeft (140));
-        r.removeFromTop (16);
-        matrix.setBounds (r);
+        auto r = lfoSec.withTrimmedTop (22).withTrimmedBottom (12).reduced (16, 0);
+        auto shapes = r.removeFromBottom (38);
+        lfoShapeL.setBounds (shapes.withTrimmedLeft (110));
+        lfoShapeR.setBounds (lfoShapeL.getBounds());
+        r.removeFromBottom (10);
+        const int rowH = (r.getHeight() - 10) / 2;
+        auto rowL = r.removeFromTop (rowH);
+        r.removeFromTop (10);
+        auto rowR = r.removeFromTop (rowH);
+        auto layoutRow = [] (juce::Rectangle<int> row, ui::LfoMini& v, ui::Knob& div, ui::Knob& depth)
+        {
+            row.removeFromLeft (22);
+            depth.setBounds (row.removeFromRight (66));
+            div.setBounds (row.removeFromRight (66));
+            row.removeFromRight (6);
+            v.setBounds (row);
+        };
+        layoutRow (rowL, lfoViewL, lfoDivL, lfoDepthL);
+        layoutRow (rowR, lfoViewR, lfoDivR, lfoDepthR);
     }
 
     // SEQ
@@ -428,37 +435,24 @@ void BrasaContent::resized()
         seqOn.setBounds (keys.removeFromLeft (100));
         seqDiv.setBounds (keys.removeFromRight (214));
         r.removeFromTop (10);
-        auto bottom = r.removeFromBottom (44);
-        r.removeFromBottom (14);
+        auto bottom = r.removeFromBottom (42);
+        r.removeFromBottom (12);
         seqLanes.setBounds (r);
-        seqGlide.setBounds (bottom.removeFromLeft (120));
-        seqDepth.setBounds (bottom.removeFromLeft (140));
-        seqLink.setBounds (bottom.removeFromRight (126).withSizeKeepingCentre (126, 34));
+        seqGlide.setBounds (bottom.removeFromLeft (140));
+        seqDepth.setBounds (bottom.removeFromLeft (170));
     }
 
     // OUT
     {
-        auto r = outSec.withTrimmedTop (22).withTrimmedBottom (12).reduced (14, 0);
-        auto knobs = r.removeFromTop (88);
-        const int w = knobs.getWidth() / 3;
-        spread.setBounds (knobs.removeFromLeft (w));
+        auto r = outSec.withTrimmedTop (24).withTrimmedBottom (12).reduced (12, 0);
+        auto knobs = r.removeFromTop (100);
+        const int w = knobs.getWidth() / 2;
         mix.setBounds (knobs.removeFromLeft (w));
         output.setBounds (knobs);
-        r.removeFromTop (20);
-
-        auto rowRight = [&r] (int width)
-        {
-            auto row = r.removeFromTop (34);
-            r.removeFromTop (8);
-            return row.removeFromRight (width);
-        };
-        stereoMod.setBounds (rowRight (160));
-        msMode.setBounds (rowRight (120));
-        msTarget.setBounds (rowRight (176));
-        auto bass = r.removeFromTop (40);
-        bassOn.setBounds (bass.removeFromLeft (128).withSizeKeepingCentre (128, 34));
-        bass.removeFromLeft (8);
-        bassFreq.setBounds (bass);
+        r.removeFromTop (26);
+        bassOn.setBounds (r.removeFromTop (34).withSizeKeepingCentre (140, 34));
+        r.removeFromTop (8);
+        bassFreq.setBounds (r.removeFromTop (44).withSizeKeepingCentre (130, 44));
     }
 }
 
@@ -467,8 +461,21 @@ void BrasaContent::updateVisibility()
 {
     const bool clean = filterType.getSelectedValue() == 4;
     cleanSlope.setVisible (clean);
-    reso.setEnabled (! clean);
-    grave.setEnabled (! clean);
+
+    const bool dual = proc.apvts.getRawParameterValue (IDs::dual)->load() > 0.5f;
+    msMode.setVisible (dual);
+    sideTabs.setVisible (dual);
+    if (! dual && editSide != 0) { editSide = 0; sideTabs.setIndex (0); }
+
+    const bool showR = dual && editSide == 1;
+    cutoff.setVisible (! showR); reso.setVisible (! showR); drive.setVisible (! showR);
+    cutoffR.setVisible (showR);  resoR.setVisible (showR);  driveR.setVisible (showR);
+    for (auto* k : { &reso, &resoR, &grave }) k->setEnabled (! clean);
+
+    lfoShapeL.setVisible (! showR);
+    lfoShapeR.setVisible (showR);
+    lfoDivR.setEnabled (dual);
+    lfoDepthR.setEnabled (dual);
 
     const int st = satType.getSelectedValue();
     tape.setVisible (st == 1);
@@ -477,73 +484,41 @@ void BrasaContent::updateVisibility()
     satDrive.setEnabled (st != 0);
     satPos.setEnabled (st != 0);
 
-    const bool lfoTab = modSource == 0, envTab = modSource == 1;
-    const bool sync = lfoSync.isOn();
-    lfoShape.setVisible (lfoTab);
-    lfoSync.setVisible (lfoTab);
-    lfoSmooth.setVisible (lfoTab);
-    lfoRate.setVisible (lfoTab && ! sync);
-    lfoDiv.setVisible (lfoTab && sync);
-    lfoPhase.setVisible (lfoTab);
-    envAtk.setVisible (envTab);
-    envRel.setVisible (envTab);
-
-    const bool stereo = stereoMod.isOn();
-    lfoPhase.setEnabled (stereo);
-    seqLink.setEnabled (stereo);
-
-    msTarget.setEnabled (msMode.getSelectedValue() == 1);
     bassFreq.setEnabled (bassOn.isOn());
 }
 
-// arco âmbar: faixa total que a modulação pode percorrer em cada botão
+// arco âmbar: faixa que o LFO (e a sequência) percorre em volta do cutoff
 void BrasaContent::updateModRings()
 {
     auto& st = proc.apvts;
-    auto range = [&] (int dst, float& lo, float& hi)
-    {
-        lo = hi = 0.0f;
-        for (int s = 0; s < 3; ++s)
-        {
-            if (s == 2 && st.getRawParameterValue (IDs::seqOn)->load() < 0.5f) continue;
-            const float a = st.getRawParameterValue (IDs::modAmount (s, dst))->load();
-            if (s == 1) { lo += juce::jmin (0.0f, a); hi += juce::jmax (0.0f, a); }   // envelope é unipolar
-            else        { lo -= std::abs (a);       hi += std::abs (a); }
-        }
-    };
+    const bool seq = st.getRawParameterValue (IDs::seqOn)->load() > 0.5f;
+    const float seqOct = seq ? std::abs (st.getRawParameterValue (IDs::modAmount (2, 0))->load()) * 4.0f : 0.0f;
 
-    auto apply = [&] (Knob& k, const char* id, int dst, float scale, bool octaves)
+    auto apply = [&] (Knob& k, const char* cutId, const char* depthId)
     {
-        auto* p = st.getParameter (id);
+        auto* p = st.getParameter (cutId);
         const float base = p->convertFrom0to1 (p->getValue());
-        float lo, hi;
-        range (dst, lo, hi);
-        if (std::abs (lo) < 1.0e-6f && std::abs (hi) < 1.0e-6f) { k.setModRange (0.0f, 0.0f); return; }
+        const float oct = std::abs (st.getRawParameterValue (depthId)->load()) + seqOct;
+        if (oct < 0.01f) { k.setModRange (0.0f, 0.0f); return; }
         const auto& r = p->getNormalisableRange();
-        const float vLo = octaves ? base * std::exp2 (lo * scale) : base + lo * scale;
-        const float vHi = octaves ? base * std::exp2 (hi * scale) : base + hi * scale;
-        k.setModRange (p->convertTo0to1 (juce::jlimit (r.start, r.end, vLo)),
-                       p->convertTo0to1 (juce::jlimit (r.start, r.end, vHi)));
+        k.setModRange (p->convertTo0to1 (juce::jlimit (r.start, r.end, base * std::exp2 (-oct))),
+                       p->convertTo0to1 (juce::jlimit (r.start, r.end, base * std::exp2 (oct))));
     };
-
-    apply (cutoff,   IDs::cutoff,   (int) ModDest::cutoff, 4.0f,  true);
-    apply (reso,     IDs::reso,     (int) ModDest::reso,   1.0f,  false);
-    apply (drive,    IDs::drive,    (int) ModDest::drive,  24.0f, false);
-    apply (satDrive, IDs::satDrive, (int) ModDest::sat,    24.0f, false);
-    apply (mix,      IDs::mix,      (int) ModDest::mix,    1.0f,  false);
+    apply (cutoff, IDs::cutoff, IDs::lfoDepth);
+    apply (cutoffR, IDs::cutoffR, IDs::lfoDepthR);
 }
 
 void BrasaContent::timerCallback()
 {
     curve.tick();
-    modView.repaint();
+    lfoViewL.repaint();
+    lfoViewR.repaint();
     seqLanes.repaint();
-    matrix.repaint();
-    vu.setLevel (proc.uiHeat.load());
+    tubeGlow.setState (satType.getSelectedValue(), proc.uiHeat.load());
     updateModRings();
     updateVisibility();
-    repaint (header);
     repaint (satSec);
+    repaint (lfoSec);
 }
 
 //==============================================================================

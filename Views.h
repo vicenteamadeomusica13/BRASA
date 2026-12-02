@@ -180,10 +180,12 @@ public:
         static const char* names[] = { "RUBBER", "LADDER", "SCREAM", "CREAM", "CLEAN" };
         static const char* slopes[] = { "18-24 dB", "24 dB", "12 dB", "24 dB", "" };
         static const char* modes[] = { "LP", "BP", "HP" };
-        const juce::String tag = juce::String (names[juce::jlimit (0, 4, type)]) + juce::String::fromUTF8 (" · ")
+        juce::String tag = juce::String (names[juce::jlimit (0, 4, type)]) + juce::String::fromUTF8 (" · ")
                                + (type == 4 ? juce::String (slope12 ? "12 dB" : "6 dB") : juce::String (slopes[juce::jlimit (0, 4, type)]))
                                + juce::String::fromUTF8 (" · ") + modes[juce::jlimit (0, 2, mode)];
         auto top = plot.reduced (12.0f, 8.0f).removeFromTop (16.0f);
+        if (st.getRawParameterValue (IDs::dual)->load() > 0.5f)
+            tag = juce::String::fromUTF8 (juce::roundToInt (st.getRawParameterValue (IDs::msMode)->load()) == 1 ? "DUAL M/S · " : "DUAL L/R · ") + tag;
         drawPhosphorText (g, tag, top, 13.0f, juce::Justification::left);
         drawPhosphorText (g, juce::String::fromUTF8 ("L ── R ┄┄"), top, 13.0f, juce::Justification::right);
 
@@ -337,7 +339,7 @@ private:
 //==============================================================================
 // Matriz de pinos (fontes x destinos), no espírito do EMS VCS3.
 // Arraste o pino para cima/baixo para mudar a quantidade; duplo clique tira o pino.
-class ModMatrix : public juce::Component
+class ModMatrix : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit ModMatrix (BrasaProcessor& p) : proc (p) {}
@@ -489,7 +491,7 @@ private:
 
 //==============================================================================
 // Duas fileiras de 8 faders (L e R) com LED por passo. Arraste para ajustar; duplo clique zera.
-class SeqLanes : public juce::Component
+class SeqLanes : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit SeqLanes (BrasaProcessor& p) : proc (p) {}
@@ -498,9 +500,7 @@ public:
     {
         auto& st = proc.apvts;
         const bool on = st.getRawParameterValue (IDs::seqOn)->load() > 0.5f;
-        const bool link = st.getRawParameterValue (IDs::seqLink)->load() > 0.5f;
-        const bool stereo = st.getRawParameterValue (IDs::stereoMod)->load() > 0.5f;
-        const bool rActive = stereo && ! link;
+        const bool rActive = st.getRawParameterValue (IDs::dual)->load() > 0.5f;
         const int cur = proc.uiSeqStep.load();
 
         for (int lane = 0; lane < 2; ++lane)
@@ -694,6 +694,181 @@ public:
 
 private:
     float level = 0.0f;
+};
+
+//==============================================================================
+// Válvula aquecendo: o filamento acende e o vidro brilha conforme o "calor" da saturação.
+// Com a saturação desligada, a válvula fica apagada.
+class TubeGlow : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    void setState (int satType, float heat)
+    {
+        const float target = satType == 0 ? 0.0f : 0.5f + 0.5f * juce::jlimit (0.0f, 1.0f, heat * 1.6f);
+        level += (target - level) * 0.12f;                       // aquece e esfria devagar
+        flicker = 0.97f + 0.03f * rng.nextFloat();               // leve tremulação do filamento
+        repaint();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto area = getLocalBounds().toFloat();
+        const float h = juce::jmin (area.getHeight() - 6.0f, 150.0f);
+        const float w = h * 0.5f;
+        auto bulb = juce::Rectangle<float> (w, h).withCentre ({ area.getCentreX(), area.getCentreY() - 6.0f });
+        const float glow = level * flicker;
+        const auto hot = juce::Colour (0xffff7a1a);
+
+        // brilho em volta (halo)
+        if (glow > 0.01f)
+        {
+            g.setGradientFill (juce::ColourGradient (hot.withAlpha (0.45f * glow), bulb.getCentreX(), bulb.getCentreY() + h * 0.08f,
+                                                     hot.withAlpha (0.0f), bulb.getCentreX() + w * 1.6f, bulb.getCentreY(), true));
+            g.fillEllipse (bulb.expanded (w * 1.0f, h * 0.25f));
+        }
+
+        // base (soquete)
+        auto base = juce::Rectangle<float> (w * 0.92f, h * 0.12f).withCentre ({ bulb.getCentreX(), bulb.getBottom() - h * 0.03f });
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3632), base.getX(), 0.0f, juce::Colour (0xff141210), base.getRight(), 0.0f, false));
+        g.fillRoundedRectangle (base, 3.0f);
+        for (int i = 0; i < 4; ++i)
+        {
+            const float px = base.getX() + base.getWidth() * (0.2f + 0.2f * (float) i);
+            g.setColour (juce::Colour (0xff8d8a85));
+            g.fillRect (px - 1.2f, base.getBottom(), 2.4f, h * 0.05f);
+        }
+
+        // envelope de vidro
+        juce::Path glass;
+        const auto gb = bulb.withTrimmedBottom (h * 0.08f);
+        glass.addRoundedRectangle (gb.getX(), gb.getY(), gb.getWidth(), gb.getHeight(), w * 0.5f, w * 0.5f, true, true, false, false);
+        g.setColour (juce::Colour (0xff1b1712).withAlpha (0.9f));
+        g.fillPath (glass);
+
+        {
+            juce::Graphics::ScopedSaveState s (g);
+            g.reduceClipRegion (glass);
+
+            // placa (anodo) — chapa escura
+            auto plate = juce::Rectangle<float> (w * 0.56f, h * 0.42f).withCentre ({ gb.getCentreX(), gb.getCentreY() + h * 0.06f });
+            g.setColour (juce::Colour (0xff3b3630));
+            g.fillRect (plate);
+            g.setColour (juce::Colour (0xff57514a));
+            g.drawRect (plate, 1.0f);
+            // grade
+            g.setColour (juce::Colour (0xff6e6860).withAlpha (0.8f));
+            for (float y = plate.getY() + 3.0f; y < plate.getBottom(); y += 4.0f)
+                g.drawHorizontalLine ((int) y, plate.getX() + 3.0f, plate.getRight() - 3.0f);
+
+            // filamento aceso no meio da placa
+            if (glow > 0.01f)
+            {
+                auto fil = juce::Rectangle<float> (w * 0.1f, h * 0.34f).withCentre (plate.getCentre());
+                g.setGradientFill (juce::ColourGradient (juce::Colour (0xffffd9a0).withAlpha (juce::jmin (1.0f, glow * 1.4f)), fil.getCentreX(), fil.getCentreY(),
+                                                         hot.withAlpha (0.0f), fil.getCentreX() + w * 0.5f, fil.getCentreY(), true));
+                g.fillEllipse (fil.expanded (w * 0.4f, h * 0.08f));
+                g.setColour (hot.withAlpha (0.25f * glow));
+                g.fillRect (plate);
+                g.setColour (juce::Colour (0xffffe6c0).withAlpha (juce::jmin (1.0f, glow * 1.3f)));
+                g.fillRoundedRectangle (fil.withSizeKeepingCentre (2.5f, fil.getHeight()), 1.2f);
+            }
+
+            // suporte (getter) prateado no topo
+            auto getter = juce::Rectangle<float> (w * 0.42f, h * 0.06f).withCentre ({ gb.getCentreX(), gb.getY() + h * 0.12f });
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffc9c4bb), getter.getX(), 0.0f, juce::Colour (0xff5d5852), getter.getRight(), 0.0f, false));
+            g.fillEllipse (getter);
+
+            // reflexo do vidro
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.16f), gb.getX(), gb.getY(),
+                                                     juce::Colours::transparentWhite, gb.getX() + w * 0.45f, gb.getY(), false));
+            g.fillRect (gb.withWidth (w * 0.3f).translated (w * 0.08f, 0.0f));
+        }
+        g.setColour (juce::Colours::white.withAlpha (0.12f));
+        g.strokePath (glass, juce::PathStrokeType (1.2f));
+
+        // legenda serigrafada
+        drawPrint (g, "CALOR", juce::Rectangle<float> (area.getX(), area.getBottom() - 12.0f, area.getWidth(), 12.0f),
+                   8.0f, col::printDim, juce::Justification::centred, 0.25f);
+    }
+
+private:
+    float level = 0.0f, flicker = 1.0f;
+    juce::Random rng;
+};
+
+//==============================================================================
+// Mini tela de um LFO (um por lado): forma de onda, divisão e o ponto de leitura.
+class LfoMini : public juce::Component
+{
+public:
+    LfoMini (BrasaProcessor& p, int sideIn) : proc (p), side (sideIn) { setInterceptsMouseClicks (false, false); }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (5.0f);
+        paintScreenBase (g, r, 6.0f);
+        auto& st = proc.apvts;
+        const bool dual = st.getRawParameterValue (IDs::dual)->load() > 0.5f;
+        const bool follows = side == 1 && ! dual;     // em LINK o R segue o L
+        const char* shapeId = side == 0 || follows ? IDs::lfoShape : IDs::lfoShapeR;
+        const char* divId   = side == 0 || follows ? IDs::lfoDiv : IDs::lfoDivR;
+        const char* depthId = side == 0 || follows ? IDs::lfoDepth : IDs::lfoDepthR;
+        const int shape = juce::roundToInt (st.getRawParameterValue (shapeId)->load());
+        const float depth = st.getRawParameterValue (depthId)->load();
+        const float alpha = follows ? 0.35f : (std::abs (depth) < 0.01f ? 0.55f : 1.0f);
+
+        auto plot = r.reduced (8.0f, 6.0f).withTrimmedTop (12.0f);
+        juce::Path p;
+        const int n = (int) plot.getWidth();
+        for (int x = 0; x <= n; x += 2)
+        {
+            const float t = (float) x / (float) n * 2.0f;
+            const float y = plot.getCentreY() - shapeValue (shape, t) * plot.getHeight() * 0.45f;
+            if (x == 0) p.startNewSubPath (plot.getX(), y); else p.lineTo (plot.getX() + (float) x, y);
+        }
+        g.setOpacity (alpha);
+        strokePhosphor (g, p, 1.6f);
+        g.setOpacity (1.0f);
+
+        if (! follows)
+        {
+            const float ph = side == 0 ? proc.uiLfoPhase.load() : proc.uiLfoPhaseR.load();
+            const float xh = plot.getX() + ph * plot.getWidth() * 0.5f;
+            const float yh = plot.getCentreY() - shapeValue (shape, ph) * plot.getHeight() * 0.45f;
+            g.setColour (col::amberGlow.withAlpha (0.45f * alpha));
+            g.fillEllipse (juce::Rectangle<float> (13.0f, 13.0f).withCentre ({ xh, yh }));
+            g.setColour (juce::Colour (0xffffe2b0).withAlpha (alpha));
+            g.fillEllipse (juce::Rectangle<float> (6.0f, 6.0f).withCentre ({ xh, yh }));
+        }
+
+        static const char* shapes[] = { "SENO", "TRIANGULO", "SERRA", "QUADRADA", "ALEATORIO" };
+        const juce::String txt = follows ? juce::String ("= L (LINK)")
+                                         : juce::String (shapes[juce::jlimit (0, 4, shape)]) + juce::String::fromUTF8 (" · ")
+                                               + st.getParameter (divId)->getCurrentValueAsText();
+        drawPhosphorText (g, txt, r.reduced (8.0f, 3.0f).removeFromTop (14.0f), 11.0f, juce::Justification::left, follows ? 0.6f : 1.0f);
+        paintScreenFinish (g, r, 6.0f);
+    }
+
+private:
+    static float shapeValue (int shape, float t)
+    {
+        const float p = t - std::floor (t);
+        switch (shape)
+        {
+            case 0:  return std::sin (p * juce::MathConstants<float>::twoPi);
+            case 1:  return p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
+            case 2:  return 2.0f * p - 1.0f;
+            case 3:  return p < 0.5f ? 1.0f : -1.0f;
+            default:
+            {
+                static const float sh[] = { 0.4f, -0.7f, 0.9f, -0.2f, 0.6f, -0.9f, 0.1f, 0.75f };
+                return sh[(int) std::floor (t) & 7];
+            }
+        }
+    }
+
+    BrasaProcessor& proc;
+    int side;
 };
 
 } // namespace ui

@@ -74,7 +74,7 @@ struct OnePoleLP
 
 //==============================================================================
 enum class SatType       { off = 0, fita, valvula, transformador };
-enum class TubeModel     { t12AX7 = 0, t12AT7, el34, t6L6 };
+enum class TubeModel     { t12AX7 = 0, t12AT7, el34, t6L6, t6386 };
 enum class TapeSpeed     { ips7_5 = 0, ips15, ips30 };
 enum class TransformerCore { niquel = 0, aco };
 
@@ -123,7 +123,7 @@ public:
         tapeLP.setLowPass (fs, hfHz[si], 0.6);
 
         // Válvula: pentodos um pouco mais escuros que triodos
-        const double tubeTone[] = { 16000.0, 18000.0, 12000.0, 13500.0 };
+        const double tubeTone[] = { 16000.0, 18000.0, 12000.0, 13500.0, 19000.0 };
         toneLP.set (fs, tubeTone[(int) tube]);
 
         // Transformador: aço satura mais grave e é mais escuro; níquel é mais aberto
@@ -179,6 +179,13 @@ private:
             {
                 const float in = 1.1f * x + 0.05f;
                 y = in / std::cbrt (1.0f + std::abs (in * in * in)) - 0.05f;
+                break;
+            }
+            case TubeModel::t6386:   // triodo de corte remoto (variable-mu, Fairchild 670):
+            {                        // o ganho cai aos poucos com o nível -> saturação macia e progressiva
+                const float in = 0.9f * x + 0.03f;
+                y = (std::asinh (1.6f * in) - std::asinh (1.6f * 0.03f)) / 1.6f;
+                y = y / (1.0f + 0.08f * y * y) * 1.12f;
                 break;
             }
             case TubeModel::t6L6:    // pentodo de potência: mais headroom, redondo e encorpado

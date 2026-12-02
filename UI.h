@@ -127,7 +127,49 @@ public:
         setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0xff2a2622));
         setColour (juce::TooltipWindow::backgroundColourId, col::panel);
         setColour (juce::TooltipWindow::textColourId, col::print);
+        setColour (juce::TooltipWindow::outlineColourId, col::amber.withAlpha (0.6f));
     }
+
+    juce::Rectangle<int> getTooltipBounds (const juce::String& text, juce::Point<int> pos, juce::Rectangle<int> parent) override
+    {
+        juce::TextLayout tl;
+        layoutTip (tl, text);
+        const int w = (int) std::ceil (tl.getWidth()) + 20, h = (int) std::ceil (tl.getHeight()) + 14;
+        return juce::Rectangle<int> (pos.x > parent.getCentreX() ? pos.x - (w + 12) : pos.x + 18,
+                                     pos.y > parent.getCentreY() ? pos.y - (h + 8) : pos.y + 18, w, h)
+                   .constrainedWithin (parent);
+    }
+
+    void drawTooltip (juce::Graphics& g, const juce::String& text, int w, int h) override
+    {
+        auto r = juce::Rectangle<float> ((float) w, (float) h);
+        g.setColour (juce::Colour (0xff0d0904));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (col::amber.withAlpha (0.55f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+        juce::TextLayout tl;
+        layoutTip (tl, text);
+        tl.draw (g, r.reduced (10.0f, 7.0f));
+    }
+
+private:
+    static void layoutTip (juce::TextLayout& tl, const juce::String& text)
+    {
+        juce::AttributedString a;
+        a.setJustification (juce::Justification::topLeft);
+        // primeira linha em âmbar (título), resto em creme
+        const int nl = text.indexOfChar ('\n');
+        if (nl > 0)
+        {
+            a.append (text.substring (0, nl + 1), mono (14.0f), col::amber);
+            a.append (text.substring (nl + 1), juce::Font (juce::FontOptions (13.0f)), col::print);
+        }
+        else
+            a.append (text, mono (14.0f), col::amber);
+        tl.createLayout (a, 320.0f);
+    }
+
+public:
 
     void drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
                            float startAngle, float endAngle, juce::Slider& s) override
@@ -233,6 +275,7 @@ public:
     }
 
     void setKnobSize (int s) { knobSize = s; resized(); }
+    void setTip (const juce::String& t) { slider.setTooltip (t); }
 
     void setModRange (float lo, float hi)
     {
@@ -303,7 +346,7 @@ private:
 
 //==============================================================================
 // Fileira de teclas com lâmpada ligada a um parâmetro de escolha (só uma acesa)
-class Segmented : public juce::Component
+class Segmented : public juce::Component, public juce::TooltipClient
 {
 public:
     using IconPainter = std::function<void (juce::Graphics&, juce::Rectangle<float>, int index)>;
@@ -320,6 +363,10 @@ public:
 
     void setIconPainter (IconPainter p) { iconPainter = std::move (p); repaint(); }
     int getSelectedValue() const noexcept { return current; }
+
+    // uma dica por tecla (mesma ordem dos rótulos)
+    void setTips (juce::StringArray t) { tips = std::move (t); }
+    juce::String getTooltip() override { return juce::isPositiveAndBelow (hover, tips.size()) ? tips[hover] : juce::String(); }
 
     void paint (juce::Graphics& g) override
     {
@@ -363,7 +410,7 @@ private:
     }
     void setHover (int i) { if (i != hover) { hover = i; repaint(); } }
 
-    juce::StringArray labels;
+    juce::StringArray labels, tips;
     juce::Array<int> values;
     int current = 0, hover = -1;
     IconPainter iconPainter;
@@ -372,7 +419,7 @@ private:
 
 //==============================================================================
 // Tecla única liga/desliga (parâmetro bool)
-class Toggle : public juce::Component
+class Toggle : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     Toggle (juce::RangedAudioParameter& p, juce::String textIn)
@@ -405,10 +452,14 @@ private:
 
 //==============================================================================
 // Teclas de escolha local (não é parâmetro): abas da modulação
-class Tabs : public juce::Component
+class Tabs : public juce::Component, public juce::TooltipClient
 {
 public:
     explicit Tabs (juce::StringArray l) : labels (std::move (l)) {}
+    void setTips (juce::StringArray t) { tips = std::move (t); }
+    juce::String getTooltip() override { return juce::isPositiveAndBelow (hover, tips.size()) ? tips[hover] : juce::String(); }
+    void mouseMove (const juce::MouseEvent& e) override { hover = juce::jlimit (0, labels.size() - 1, (int) (e.position.x / ((float) getWidth() / (float) labels.size()))); }
+    void mouseExit (const juce::MouseEvent&) override { hover = -1; }
     std::function<void (int)> onChange;
     int getIndex() const noexcept { return index; }
     void setIndex (int i) { if (i != index) { index = i; repaint(); if (onChange) onChange (index); } }
@@ -435,8 +486,8 @@ public:
     }
 
 private:
-    juce::StringArray labels;
-    int index = 0;
+    juce::StringArray labels, tips;
+    int index = 0, hover = -1;
 };
 
 //==============================================================================

@@ -111,7 +111,7 @@ int main()
     // Saturação: finito e nível de saída com seno 1 kHz a -12 dBFS
     static const char* satName[] = { "off", "Fita", "Valvula", "Transf" };
     for (int st = 1; st <= 3; ++st)
-      for (int sub = 0; sub < (st == 2 ? 4 : (st == 1 ? 3 : 2)); ++sub)
+      for (int sub = 0; sub < (st == 2 ? 5 : (st == 1 ? 3 : 2)); ++sub)
         for (float drive : { 0.f, 12.f, 24.f })
           for (double freq : { 60.0, 1000.0 })
           {

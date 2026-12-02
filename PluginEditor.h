@@ -5,7 +5,7 @@
 
 //==============================================================================
 // Teclas A/B (comparação de dois ajustes)
-class ABKeys : public juce::Component
+class ABKeys : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit ABKeys (BrasaProcessor& p) : proc (p) {}
@@ -17,7 +17,7 @@ private:
 };
 
 // Chave de alavanca de bypass com lâmpada piloto
-class BypassSwitch : public juce::Component
+class BypassSwitch : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit BypassSwitch (juce::RangedAudioParameter& p)
@@ -50,49 +50,48 @@ private:
     void timerCallback() override;
     void updateVisibility();
     void updateModRings();
-    void setModSource (int s);
+    void setupTooltips();
     void paintHeader (juce::Graphics&);
 
     juce::RangedAudioParameter& prm (const char* id) { return *proc.apvts.getParameter (id); }
 
     BrasaProcessor& proc;
     ui::LookAndFeel lnf;
+    std::unique_ptr<juce::TooltipWindow> tooltips;
 
-    juce::Rectangle<int> face, header, filterSec, satSec, modSec, seqSec, outSec;
+    juce::Rectangle<int> face, header, filterSec, satSec, lfoSec, seqSec, outSec, stereoBar;
+    int editSide = 0;     // 0 = L, 1 = R (só no modo DUAL)
 
     // cabeçalho
+    ui::Toggle autoGain;
     ABKeys ab;
     BypassSwitch bypass;
 
     // VCF
-    ui::Segmented filterType, filterMode, cleanSlope;
+    ui::Segmented filterType, filterMode, cleanSlope, linkMode, msMode;
+    ui::Tabs sideTabs;
     ui::CurveView curve;
-    ui::Knob cutoff, reso, drive, grave;
+    ui::Knob cutoff, reso, drive, cutoffR, resoR, driveR, grave;
 
     // SAT
     ui::Segmented satType, satPos, tube, tape, core;
     ui::Knob satDrive;
-    ui::VuMeter vu;
+    ui::TubeGlow tubeGlow;
 
-    // MOD
-    ui::Tabs modTabs;
-    ui::Segmented lfoShape;
-    ui::ModView modView;
-    ui::Knob lfoRate, lfoDiv, lfoPhase, lfoSmooth, envAtk, envRel;
-    ui::Toggle lfoSync;
-    ui::ModMatrix matrix;
-    int modSource = 0;
+    // LFO (um por lado)
+    ui::LfoMini lfoViewL, lfoViewR;
+    ui::Knob lfoDivL, lfoDepthL, lfoDivR, lfoDepthR;
+    ui::Segmented lfoShapeL, lfoShapeR;
 
     // SEQ
-    ui::Toggle seqOn, seqLink;
+    ui::Toggle seqOn;
     ui::Segmented seqDiv;
     ui::SeqLanes seqLanes;
     ui::Knob seqGlide, seqDepth;
 
     // OUT
-    ui::Knob spread, mix, output, bassFreq;
-    ui::Toggle stereoMod, bassOn;
-    ui::Segmented msMode, msTarget;
+    ui::Knob mix, output, bassFreq;
+    ui::Toggle bassOn;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BrasaContent)
 };
