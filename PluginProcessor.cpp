@@ -143,6 +143,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout BrasaProcessor::createLayout
     addChoice (IDs::lfoDivR, "LFO R division", kDivisions, 5);
     addFloat  (IDs::lfoDepthR, "LFO R depth", { -4.0f, 4.0f }, 0.0f, "oct", octText);
     addBool   (IDs::autoGain, "Auto Gain", false);
+    addFloat  (IDs::airGain, "Air", { -12.0f, 12.0f }, 0.0f, "dB",
+               [] (float v, int) { return (v >= 0 ? "+" : "") + String (v, 1) + " dB"; });
+    addChoice (IDs::airFreq, "Air freq", { "2.5 kHz", "5 kHz", "10 kHz", "20 kHz" }, 2);
 
     return layout;
 }
@@ -224,6 +227,9 @@ void BrasaProcessor::prepareToPlay (double sr, int samplesPerBlock)
     satSmooth.reset (sr, 0.03);     satSmooth.setCurrentAndTargetValue (pSatDrive->load());
     mixSmooth.reset (sr, 0.03);     mixSmooth.setCurrentAndTargetValue (pMix->load());
     outSmooth.reset (sr, 0.03);     outSmooth.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOutput->load()));
+    airSmooth.reset (sr, 0.03);
+    airSmooth.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (IDs::airGain)->load()));
+    airLp[0] = airLp[1] = 0.0f;
     spreadSmooth.reset (sr, 0.05);  spreadSmooth.setCurrentAndTargetValue (pSpread->load());
     cutoffSmoothR.reset (sr, 0.03); cutoffSmoothR.setCurrentAndTargetValue (pCutoffR->load());
     resoSmoothR.reset (sr, 0.03);   resoSmoothR.setCurrentAndTargetValue (pResoR->load());
@@ -324,6 +330,13 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     satSmooth.setTargetValue (pSatDrive->load());
     mixSmooth.setTargetValue (pMix->load());
     outSmooth.setTargetValue (juce::Decibels::decibelsToGain (pOutput->load()));
+    airSmooth.setTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (IDs::airGain)->load()));
+    {
+        static const float airHz[] = { 2500.0f, 5000.0f, 10000.0f, 20000.0f };
+        const int fi = juce::jlimit (0, 3, juce::roundToInt (apvts.getRawParameterValue (IDs::airFreq)->load()));
+        const double fc = std::min ((double) airHz[fi], getSampleRate() * 0.45);
+        airG = (float) std::tan (juce::MathConstants<double>::pi * fc / getSampleRate());
+    }
     cutoffSmoothR.setTargetValue (pCutoffR->load());
     resoSmoothR.setTargetValue (pResoR->load());
     driveSmoothR.setTargetValue (pDriveR->load());
@@ -512,6 +525,7 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             const int w = dryDelayWrite;
             const int rIdx = (w - lat + delaySize) % delaySize;
             const float outGain = outSmooth.getNextValue();
+            const float air = airSmooth.getNextValue();   // ganho do shelf em alta frequência
             float monoIn = 0.0f, monoOut = 0.0f;
 
             for (int ch = 0; ch < numCh; ++ch)
@@ -525,7 +539,12 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
                 {
                     const float m = ctrl[ch][(int) ModDest::mix][i];
                     const float wet = sub.getSample (ch, i);
-                    out = (dry * (1.0f - m) + wet * agGain * m) * outGain;
+                    out = dry * (1.0f - m) + wet * agGain * m;
+                    // AIR: shelf de 1ª ordem, largo e suave (out + (A-1)·passa-altas)
+                    const float v = (out - airLp[ch & 1]) * airG / (1.0f + airG);
+                    const float lp = v + airLp[ch & 1];
+                    airLp[ch & 1] = lp + v;
+                    out = (out + (air - 1.0f) * (out - lp)) * outGain;
                 }
                 sub.setSample (ch, i, out);
                 monoIn += dry;

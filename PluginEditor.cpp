@@ -143,8 +143,10 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
       seqDepth (p.apvts, IDs::modAmount (2, 0), "Cutoff depth", Knob::Layout::horizontal),
 
       mix (p.apvts, IDs::mix, "Mix"),
+      air (p.apvts, IDs::airGain, "Air"),
       output (p.apvts, IDs::output, "Output"),
       bassFreq (p.apvts, IDs::bassFreq, "Freq.", Knob::Layout::horizontal),
+      airFreq (prm (IDs::airFreq), { "2.5K", "5K", "10K", "20K" }),
       bassOn (prm (IDs::bassOn), "BASS LOCK")
 {
     setLookAndFeel (&lnf);
@@ -162,7 +164,7 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
     satDrive.setKnobSize (68);
     for (auto* k : { &lfoDivL, &lfoDepthL, &lfoDivR, &lfoDepthR }) k->setKnobSize (36);
     for (auto* k : { &seqGlide, &seqDepth, &bassFreq }) k->setKnobSize (36);
-    for (auto* k : { &mix, &output }) k->setKnobSize (54);
+    for (auto* k : { &mix, &air, &output }) k->setKnobSize (46);
 
     juce::Component* all[] = { &autoGain, &ab, &bypass,
                                &filterType, &filterMode, &curve, &cleanSlope, &linkMode, &msMode, &sideTabs,
@@ -170,7 +172,7 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
                                &satType, &satPos, &tube, &tubePower, &tape, &core, &satDrive, &tubeGlow,
                                &lfoViewL, &lfoViewR, &lfoDivL, &lfoDepthL, &lfoDivR, &lfoDepthR, &lfoShapeL, &lfoShapeR,
                                &seqOn, &seqDiv, &seqLanes, &seqGlide, &seqDepth,
-                               &mix, &output, &bassFreq, &bassOn };
+                               &mix, &air, &output, &airFreq, &bassFreq, &bassOn };
     for (auto* c : all)
         addAndMakeVisible (c);
 
@@ -259,6 +261,9 @@ void BrasaContent::setupTooltips()
 
     mix.setTip ("MIX\nBalance between the original and processed signal (no phase cancellation).");
     output.setTip ("OUTPUT\nFinal level.");
+    air.setTip ("AIR\nWide, gentle high shelf on the master: turn right for more air and sparkle, left to soften the top. Centre = flat.");
+    airFreq.setTips ({ "2.5K\nBroad: lifts presence and air together.", "5K\nBrightness and clarity.",
+                       "10K\nClassic air.", "20K\nUltra-high sheen, very subtle." });
     bassOn.setTooltip ("BASS LOCK\nBelow the chosen frequency the signal skips the filter and saturation.");
     bassFreq.setTip ("FREQ\nHow high the protected low end goes.");
 }
@@ -472,11 +477,14 @@ void BrasaContent::resized()
     // OUT
     {
         auto r = outSec.withTrimmedTop (24).withTrimmedBottom (12).reduced (12, 0);
-        auto knobs = r.removeFromTop (100);
-        const int w = knobs.getWidth() / 2;
+        auto knobs = r.removeFromTop (92);
+        const int w = knobs.getWidth() / 3;
         mix.setBounds (knobs.removeFromLeft (w));
+        air.setBounds (knobs.removeFromLeft (w));
         output.setBounds (knobs);
-        r.removeFromTop (26);
+        r.removeFromTop (6);
+        airFreq.setBounds (r.removeFromTop (30));
+        r.removeFromTop (22);
         bassOn.setBounds (r.removeFromTop (34).withSizeKeepingCentre (140, 34));
         r.removeFromTop (8);
         bassFreq.setBounds (r.removeFromTop (44).withSizeKeepingCentre (130, 44));

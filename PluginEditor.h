@@ -90,7 +90,8 @@ private:
     ui::Knob seqGlide, seqDepth;
 
     // OUT
-    ui::Knob mix, output, bassFreq;
+    ui::Knob mix, air, output, bassFreq;
+    ui::Segmented airFreq;
     ui::Toggle bassOn;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BrasaContent)

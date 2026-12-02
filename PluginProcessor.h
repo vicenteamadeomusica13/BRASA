@@ -64,6 +64,9 @@ namespace IDs
     inline constexpr const char* lfoDivR   = "lfoDivR";
     inline constexpr const char* lfoDepthR = "lfoDepthR";
     inline constexpr const char* autoGain  = "autoGain";
+    // v0.3: shelf de AIR na saída
+    inline constexpr const char* airGain   = "airGain";
+    inline constexpr const char* airFreq   = "airFreq";
 
     inline juce::String seqStep (int lane, int step)   { return "seq" + juce::String (lane == 0 ? "L" : "R") + juce::String (step + 1); }
 
@@ -199,6 +202,9 @@ private:
     juce::SmoothedValue<float> resoSmooth, driveSmooth, satSmooth, mixSmooth, outSmooth, spreadSmooth;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> cutoffSmoothR;
     juce::SmoothedValue<float> resoSmoothR, driveSmoothR;
+    juce::SmoothedValue<float> airSmooth;          // ganho linear do shelf de AIR
+    float airLp[2] {};                             // estado do passa-baixas de 1 polo (TPT)
+    float airG = 0.0f;                             // coeficiente prewarped
     float agIn = 1.0e-6f, agOut = 1.0e-6f, agGain = 1.0f, agCoef = 0.999f;
 
     // relógio próprio quando o DAW não está tocando
