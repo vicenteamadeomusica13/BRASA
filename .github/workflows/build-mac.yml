@@ -1,14 +1,14 @@
-name: Build Mac 
+name: Build Mac
 
 on:
   push:
   workflow_dispatch:
 
 jobs:
-  build: 
+  build:
     runs-on: macos-15-intel
-    timeout-minutes: 60 
-    steps:  
+    timeout-minutes: 60
+    steps:
       - uses: actions/checkout@v4
 
       - name: Organizar pastas
@@ -17,7 +17,7 @@ jobs:
           for f in Filters.h Saturation.h Crossover.h Modulation.h; do [ -f "$f" ] && mv "$f" Source/dsp/; done
           for f in PluginProcessor.h PluginProcessor.cpp PluginEditor.h PluginEditor.cpp UI.h Views.h; do [ -f "$f" ] && mv "$f" Source/; done
           for f in Michroma-Regular.ttf ShareTechMono-Regular.ttf; do [ -f "$f" ] && mv "$f" Resources/fonts/; done
-          for f in dsp_test.cpp snapshot.cpp; do [ -f "$f" ] && mv "$f" tests/; done
+          for f in dsp_test.cpp snapshot.cpp proc_test.cpp; do [ -f "$f" ] && mv "$f" tests/; done
           ls -R Source Resources
 
       - name: Configurar
@@ -31,10 +31,14 @@ jobs:
           cd build/Brasa_artefacts/Release
           codesign --force --deep --sign - VST3/Brasa.vst3
           codesign --force --deep --sign - AU/Brasa.component
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          ditto -c -k --keepParent VST3/Brasa.vst3 "$GITHUB_WORKSPACE/out/Brasa-VST3.zip"
-          ditto -c -k --keepParent AU/Brasa.component "$GITHUB_WORKSPACE/out/Brasa-AU.zip"
-          cp "$GITHUB_WORKSPACE/instalar.command" "$GITHUB_WORKSPACE/out/" || true
+          PKG="$GITHUB_WORKSPACE/pkg/Brasa"
+          mkdir -p "$PKG" "$GITHUB_WORKSPACE/out"
+          ditto -c -k --keepParent VST3/Brasa.vst3 "$PKG/Brasa-VST3.zip"
+          ditto -c -k --keepParent AU/Brasa.component "$PKG/Brasa-AU.zip"
+          cp "$GITHUB_WORKSPACE/instalar.command" "$PKG/Instalar Brasa.command"
+          chmod +x "$PKG/Instalar Brasa.command"
+          # zip feito com ditto guarda a permissão de execução do instalador
+          ditto -c -k --keepParent "$PKG" "$GITHUB_WORKSPACE/out/Brasa.zip"
 
       - uses: actions/upload-artifact@v4
         with:
