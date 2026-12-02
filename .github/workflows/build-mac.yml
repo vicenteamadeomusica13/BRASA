@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
+  build: 
+    runs-on: macos-15
+    timeout-minutes: 60 
+    steps:  
       - uses: actions/checkout@v4
 
       - name: Organizar pastas
