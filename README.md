@@ -1,4 +1,4 @@
-# BRASA · Penta Filter 
+# BRASA · Penta Filter  
 
 Plugin de filtro com 5 modelos, saturação (fita, válvula, transformador), matriz de modulação (LFO, envelope e sequenciador de 8 passos), modulação estéreo L/R, Mid/Side, proteção de grave e analisador de espectro. Formatos: **VST3, AU e Standalone** (macOS 11 ou mais novo, Apple Silicon e Intel).
 
