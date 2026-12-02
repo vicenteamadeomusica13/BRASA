@@ -1,0 +1,43 @@
+yaml
+name: Build Mac
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Organizar pastas
+        run: |
+          mkdir -p Source/dsp Resources/fonts tests
+          for f in Filters.h Saturation.h Crossover.h Modulation.h; do [ -f "$f" ] && mv "$f" Source/dsp/; done
+          for f in PluginProcessor.h PluginProcessor.cpp PluginEditor.h PluginEditor.cpp UI.h Views.h; do [ -f "$f" ] && mv "$f" Source/; done
+          for f in Michroma-Regular.ttf ShareTechMono-Regular.ttf; do [ -f "$f" ] && mv "$f" Resources/fonts/; done
+          for f in dsp_test.cpp snapshot.cpp; do [ -f "$f" ] && mv "$f" tests/; done
+          ls -R Source Resources
+
+      - name: Configurar
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Compilar VST3 e AU
+        run: cmake --build build --config Release --target Brasa_VST3 Brasa_AU -j 4
+
+      - name: Assinar e empacotar
+        run: |
+          cd build/Brasa_artefacts/Release
+          codesign --force --deep --sign - VST3/Brasa.vst3
+          codesign --force --deep --sign - AU/Brasa.component
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          ditto -c -k --keepParent VST3/Brasa.vst3 "$GITHUB_WORKSPACE/out/Brasa-VST3.zip"
+          ditto -c -k --keepParent AU/Brasa.component "$GITHUB_WORKSPACE/out/Brasa-AU.zip"
+          cp "$GITHUB_WORKSPACE/instalar.command" "$GITHUB_WORKSPACE/out/" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brasa-mac
+          path: out/
