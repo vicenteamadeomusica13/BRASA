@@ -15,6 +15,32 @@ namespace
         return r;
     }
 
+    // Clipper com anti-aliasing por antiderivada (ADAA de 1ª ordem): sem oversampling e sem latência.
+    // Soft: linear até o joelho e depois curva suave até o teto. Hard: corte reto no teto.
+    constexpr float kClipKnee = 0.6f;
+
+    inline float logCosh (float x)
+    {
+        const float a = std::abs (x);
+        return a + std::log1p (std::exp (-2.0f * a)) - 0.69314718f;
+    }
+    inline float clipF (float u, bool hard)
+    {
+        const float a = std::abs (u), s = u < 0.0f ? -1.0f : 1.0f;
+        if (hard) return s * std::min (a, 1.0f);
+        if (a <= kClipKnee) return u;
+        const float r = 1.0f - kClipKnee;
+        return s * (kClipKnee + r * std::tanh ((a - kClipKnee) / r));
+    }
+    inline float clipAD (float u, bool hard)       // antiderivada de clipF
+    {
+        const float a = std::abs (u);
+        if (hard) return a <= 1.0f ? 0.5f * u * u : a - 0.5f;
+        if (a <= kClipKnee) return 0.5f * u * u;
+        const float r = 1.0f - kClipKnee;
+        return 0.5f * kClipKnee * kClipKnee + kClipKnee * (a - kClipKnee) + r * r * logCosh ((a - kClipKnee) / r);
+    }
+
     juce::String hzText (float v, int)
     {
         return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
@@ -146,6 +172,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout BrasaProcessor::createLayout
     addFloat  (IDs::airGain, "Air", { -12.0f, 12.0f }, 0.0f, "dB",
                [] (float v, int) { return (v >= 0 ? "+" : "") + String (v, 1) + " dB"; });
     addChoice (IDs::airFreq, "Air freq", { "2.5 kHz", "5 kHz", "10 kHz", "20 kHz" }, 2);
+    addBool   (IDs::clipOn, "Clipper", false);
+    addChoice (IDs::clipMode, "Clipper mode", { "Soft", "Hard" }, 0);
+    addBool   (IDs::clipDelta, "Clipper delta", false);
 
     return layout;
 }
@@ -230,6 +259,7 @@ void BrasaProcessor::prepareToPlay (double sr, int samplesPerBlock)
     airSmooth.reset (sr, 0.03);
     airSmooth.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue (IDs::airGain)->load()));
     airLp[0] = airLp[1] = 0.0f;
+    clipU1[0] = clipU1[1] = 0.0f;
     spreadSmooth.reset (sr, 0.05);  spreadSmooth.setCurrentAndTargetValue (pSpread->load());
     cutoffSmoothR.reset (sr, 0.03); cutoffSmoothR.setCurrentAndTargetValue (pCutoffR->load());
     resoSmoothR.reset (sr, 0.03);   resoSmoothR.setCurrentAndTargetValue (pResoR->load());
@@ -518,6 +548,12 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             }
         }
 
+        const bool clipOn = apvts.getRawParameterValue (IDs::clipOn)->load() > 0.5f;
+        const bool clipHard = apvts.getRawParameterValue (IDs::clipMode)->load() > 0.5f;
+        const bool clipDelta = clipOn && apvts.getRawParameterValue (IDs::clipDelta)->load() > 0.5f;
+        constexpr float clipCeil = 0.966f;             // teto em -0.3 dBFS
+        bool clipped = false;
+
         //== mix com o seco atrasado (alinhado à latência) + saída ==
         const int delaySize = lat + 1;
         for (int i = 0; i < n; ++i)
@@ -545,6 +581,20 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
                     const float lp = v + airLp[ch & 1];
                     airLp[ch & 1] = lp + v;
                     out = (out + (air - 1.0f) * (out - lp)) * outGain;
+
+                    // CLIPPER: segura os picos no teto, sem aliasing audível
+                    if (clipOn)
+                    {
+                        const float u = out / clipCeil, u1 = clipU1[ch & 1];
+                        const float d = u - u1;
+                        const float y = std::abs (d) > 1.0e-4f ? (clipAD (u, clipHard) - clipAD (u1, clipHard)) / d
+                                                              : clipF (0.5f * (u + u1), clipHard);
+                        clipU1[ch & 1] = u;
+                        if (std::abs (u) > (clipHard ? 1.0f : kClipKnee)) clipped = true;
+                        // DELTA: só o que o clipper tirou. A referência linear tem o mesmo meio-sample
+                        // de atraso do ADAA, então abaixo do teto o delta é silêncio exato.
+                        out = clipDelta ? (0.5f * (u + u1) - y) * clipCeil : y * clipCeil;
+                    }
                 }
                 sub.setSample (ch, i, out);
                 monoIn += dry;
@@ -563,6 +613,8 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             analyzerIn.push (monoIn / (float) numCh);
             analyzerOut.push (monoOut / (float) numCh);
         }
+
+        if (clipped) uiClipping.store (true);
 
         for (int ch = 0; ch < numCh; ++ch)
         {

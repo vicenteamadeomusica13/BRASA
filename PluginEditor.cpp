@@ -147,7 +147,10 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
       output (p.apvts, IDs::output, "Output"),
       bassFreq (p.apvts, IDs::bassFreq, "Freq.", Knob::Layout::horizontal),
       airFreq (prm (IDs::airFreq), { "2.5K", "5K", "10K", "20K" }),
-      bassOn (prm (IDs::bassOn), "BASS LOCK")
+      bassOn (prm (IDs::bassOn), "BASS LOCK"),
+      clipOn (prm (IDs::clipOn), "CLIP"),
+      clipDelta (prm (IDs::clipDelta), "DELTA"),
+      clipMode (prm (IDs::clipMode), { "SOFT", "HARD" })
 {
     setLookAndFeel (&lnf);
 
@@ -172,7 +175,7 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
                                &satType, &satPos, &tube, &tubePower, &tape, &core, &satDrive, &tubeGlow,
                                &lfoViewL, &lfoViewR, &lfoDivL, &lfoDepthL, &lfoDivR, &lfoDepthR, &lfoShapeL, &lfoShapeR,
                                &seqOn, &seqDiv, &seqLanes, &seqGlide, &seqDepth,
-                               &mix, &air, &output, &airFreq, &bassFreq, &bassOn };
+                               &mix, &air, &output, &airFreq, &bassFreq, &bassOn, &clipOn, &clipDelta, &clipMode };
     for (auto* c : all)
         addAndMakeVisible (c);
 
@@ -264,6 +267,10 @@ void BrasaContent::setupTooltips()
     air.setTip ("AIR\nWide, gentle high shelf on the master: turn right for more air and sparkle, left to soften the top. Centre = flat.");
     airFreq.setTips ({ "2.5K\nBroad: lifts presence and air together.", "5K\nBrightness and clarity.",
                        "10K\nClassic air.", "20K\nUltra-high sheen, very subtle." });
+    clipOn.setTooltip ("CLIP\nClipper at the very end, ceiling at -0.3 dBFS. Push the OUTPUT knob into it for loudness and punch. The lamp lights when it is clipping.");
+    clipMode.setTips ({ "SOFT\nRounded knee: gentle on transients, a little warmth.",
+                        "HARD\nStraight cut: keeps the punch, more aggressive when pushed." });
+    clipDelta.setTooltip ("DELTA\nListen only to what the clipper is removing. Silence = nothing is being cut. If you hear the kick or snare body (not just clicks), you are clipping too hard: back off the OUTPUT. Turn DELTA off before bouncing!");
     bassOn.setTooltip ("BASS LOCK\nBelow the chosen frequency the signal skips the filter and saturation.");
     bassFreq.setTip ("FREQ\nHow high the protected low end goes.");
 }
@@ -338,7 +345,18 @@ void BrasaContent::paint (juce::Graphics& g)
     // separadores
     g.setColour (col::print.withAlpha (0.2f));
     g.fillRect (juce::Rectangle<float> ((float) seqSec.getX() + 16.0f, (float) seqGlide.getY() - 6.0f, (float) seqSec.getWidth() - 32.0f, 1.5f));
-    g.fillRect (juce::Rectangle<float> ((float) outSec.getX() + 14.0f, (float) bassOn.getY() - 12.0f, (float) outSec.getWidth() - 28.0f, 1.5f));
+    g.fillRect (juce::Rectangle<float> ((float) outSec.getX() + 14.0f, (float) clipOn.getY() - 12.0f, (float) outSec.getWidth() - 28.0f, 1.5f));
+    g.fillRect (juce::Rectangle<float> ((float) outSec.getX() + 14.0f, (float) bassOn.getY() - 10.0f, (float) outSec.getWidth() - 28.0f, 1.0f));
+    // lâmpada de clip: acende quando o clipper corta
+    {
+        // fica na linha divisória, acima do DELTA, com a legenda "CLIPPING"
+        const float y = (float) clipOn.getY() - 12.0f;
+        const juce::Point<float> c ((float) clipDelta.getRight() - 6.0f, y + 0.75f);
+        g.setColour (col::panel);
+        g.fillRect (juce::Rectangle<float> (86.0f, 14.0f).withCentre ({ c.x - 34.0f, c.y }));
+        drawPrint (g, "CLIPPING", juce::Rectangle<float> (c.x - 78.0f, y - 6.0f, 64.0f, 14.0f), 7.0f, col::printDim, juce::Justification::centredRight);
+        paintLamp (g, c, 8.0f, clipLamp > 0.05f && clipOn.isOn());
+    }
 }
 
 void BrasaContent::paintHeader (juce::Graphics& g)
@@ -484,10 +502,18 @@ void BrasaContent::resized()
         output.setBounds (knobs);
         r.removeFromTop (6);
         airFreq.setBounds (r.removeFromTop (30));
+        r.removeFromTop (24);
+        auto clipRow = r.removeFromTop (34);
+        clipOn.setBounds (clipRow.removeFromLeft (56));
+        clipRow.removeFromLeft (4);
+        clipDelta.setBounds (clipRow.removeFromRight (62));
+        clipRow.removeFromRight (4);
+        clipMode.setBounds (clipRow);
         r.removeFromTop (22);
-        bassOn.setBounds (r.removeFromTop (34).withSizeKeepingCentre (140, 34));
-        r.removeFromTop (8);
-        bassFreq.setBounds (r.removeFromTop (44).withSizeKeepingCentre (130, 44));
+        auto bassRow = r.removeFromTop (44);
+        bassOn.setBounds (bassRow.removeFromLeft (116).withSizeKeepingCentre (116, 34));
+        bassRow.removeFromLeft (8);
+        bassFreq.setBounds (bassRow);
     }
 }
 
@@ -521,6 +547,8 @@ void BrasaContent::updateVisibility()
     satPos.setEnabled (st != 0);
 
     bassFreq.setEnabled (bassOn.isOn());
+    clipMode.setEnabled (clipOn.isOn());
+    clipDelta.setEnabled (clipOn.isOn());
 }
 
 // arco âmbar: faixa que o LFO (e a sequência) percorre em volta do cutoff
@@ -553,6 +581,9 @@ void BrasaContent::timerCallback()
     tubeGlow.setState (satType.getSelectedValue(), tube.getSelectedValue(), proc.uiHeat.load());
     updateModRings();
     updateVisibility();
+    if (proc.uiClipping.exchange (false)) clipLamp = 1.0f;
+    else                                  clipLamp *= 0.85f;
+    repaint (outSec);
     repaint (satSec);
     repaint (lfoSec);
 }

@@ -67,6 +67,10 @@ namespace IDs
     // v0.3: shelf de AIR na saída
     inline constexpr const char* airGain   = "airGain";
     inline constexpr const char* airFreq   = "airFreq";
+    // v0.3: clipper no fim da cadeia
+    inline constexpr const char* clipOn    = "clipOn";
+    inline constexpr const char* clipMode  = "clipMode";
+    inline constexpr const char* clipDelta = "clipDelta";
 
     inline juce::String seqStep (int lane, int step)   { return "seq" + juce::String (lane == 0 ? "L" : "R") + juce::String (step + 1); }
 
@@ -153,6 +157,7 @@ public:
     std::atomic<float> uiLfoPhaseR { 0.0f };         // fase do LFO do lado R
     std::atomic<float> uiModValue[2][(int) ModDest::count] {};   // valor final de cada destino, por canal
     std::atomic<float> uiCutoffHz[2] { { 1000.0f }, { 1000.0f } };
+    std::atomic<bool> uiClipping { false };            // o clipper cortou algo neste bloco
     std::atomic<float> uiHeat { 0.0f };               // nível de saturação efetiva 0..1
     AnalyzerFifo analyzerIn, analyzerOut;
     std::atomic<int> latencySamples { 0 };
@@ -205,6 +210,7 @@ private:
     juce::SmoothedValue<float> airSmooth;          // ganho linear do shelf de AIR
     float airLp[2] {};                             // estado do passa-baixas de 1 polo (TPT)
     float airG = 0.0f;                             // coeficiente prewarped
+    float clipU1[2] {};                            // amostra anterior do clipper (anti-aliasing ADAA)
     float agIn = 1.0e-6f, agOut = 1.0e-6f, agGain = 1.0f, agCoef = 0.999f;
 
     // relógio próprio quando o DAW não está tocando

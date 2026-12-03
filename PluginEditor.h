@@ -92,7 +92,9 @@ private:
     // OUT
     ui::Knob mix, air, output, bassFreq;
     ui::Segmented airFreq;
-    ui::Toggle bassOn;
+    ui::Toggle bassOn, clipOn, clipDelta;
+    ui::Segmented clipMode;
+    float clipLamp = 0.0f;   // lâmpada de clip (decai devagar)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BrasaContent)
 };
