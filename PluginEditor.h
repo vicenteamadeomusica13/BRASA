@@ -87,7 +87,7 @@ private:
     ui::Toggle seqOn;
     ui::Segmented seqDiv;
     ui::SeqLanes seqLanes;
-    ui::Knob seqGlide, seqDepth;
+    ui::Knob seqGlide, seqDepth, seqLen;
 
     // OUT
     ui::Knob mix, air, output, bassFreq;

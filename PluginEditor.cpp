@@ -141,6 +141,7 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
       seqLanes (p),
       seqGlide (p.apvts, IDs::seqGlide, "Glide", Knob::Layout::horizontal),
       seqDepth (p.apvts, IDs::modAmount (2, 0), "Cutoff depth", Knob::Layout::horizontal),
+      seqLen (p.apvts, IDs::seqLen, "Length", Knob::Layout::horizontal),
 
       mix (p.apvts, IDs::mix, "Mix"),
       air (p.apvts, IDs::airGain, "Air"),
@@ -166,7 +167,7 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
     for (auto* k : { &reso, &drive, &resoR, &driveR, &grave }) k->setKnobSize (38);
     satDrive.setKnobSize (68);
     for (auto* k : { &lfoDivL, &lfoDepthL, &lfoDivR, &lfoDepthR }) k->setKnobSize (36);
-    for (auto* k : { &seqGlide, &seqDepth, &bassFreq }) k->setKnobSize (36);
+    for (auto* k : { &seqGlide, &seqDepth, &seqLen, &bassFreq }) k->setKnobSize (36);
     for (auto* k : { &mix, &air, &output }) k->setKnobSize (46);
 
     juce::Component* all[] = { &autoGain, &ab, &bypass,
@@ -174,7 +175,7 @@ BrasaContent::BrasaContent (BrasaProcessor& p)
                                &cutoff, &reso, &drive, &cutoffR, &resoR, &driveR, &grave,
                                &satType, &satPos, &tube, &tubePower, &tape, &core, &satDrive, &tubeGlow,
                                &lfoViewL, &lfoViewR, &lfoDivL, &lfoDepthL, &lfoDivR, &lfoDepthR, &lfoShapeL, &lfoShapeR,
-                               &seqOn, &seqDiv, &seqLanes, &seqGlide, &seqDepth,
+                               &seqOn, &seqDiv, &seqLanes, &seqGlide, &seqDepth, &seqLen,
                                &mix, &air, &output, &airFreq, &bassFreq, &bassOn, &clipOn, &clipDelta, &clipMode };
     for (auto* c : all)
         addAndMakeVisible (c);
@@ -259,6 +260,7 @@ void BrasaContent::setupTooltips()
     seqOn.setTooltip ("SEQ ON\nTurns on the 8-step sequencer (in DUAL, L and R have their own rows).");
     seqDiv.setTips ({ "1/8", "1/16", "1/32", "1/8 triplet" });
     seqLanes.setTooltip ("STEPS\nDrag a knob up/down to set each step (Shift = fine). Double-click resets to zero.");
+    seqLen.setTip ("LENGTH\nHow many steps the sequence plays before starting over (1 to 8). Odd lengths like 5 or 7 against the 4/4 groove give polyrhythms. You can also click a step number.");
     seqGlide.setTip ("GLIDE\nSlides from one step to the next instead of jumping.");
     seqDepth.setTip ("CUTOFF DEPTH\nHow far the sequence moves the cutoff.");
 
@@ -488,8 +490,9 @@ void BrasaContent::resized()
         auto bottom = r.removeFromBottom (42);
         r.removeFromBottom (12);
         seqLanes.setBounds (r);
-        seqGlide.setBounds (bottom.removeFromLeft (140));
-        seqDepth.setBounds (bottom.removeFromLeft (170));
+        seqLen.setBounds (bottom.removeFromLeft (120));
+        seqGlide.setBounds (bottom.removeFromLeft (120));
+        seqDepth.setBounds (bottom);
     }
 
     // OUT

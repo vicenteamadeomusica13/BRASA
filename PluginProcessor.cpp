@@ -175,6 +175,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout BrasaProcessor::createLayout
     addBool   (IDs::clipOn, "Clipper", false);
     addChoice (IDs::clipMode, "Clipper mode", { "Soft", "Hard" }, 0);
     addBool   (IDs::clipDelta, "Clipper delta", false);
+    addFloat  (IDs::seqLen, "Seq length", { 1.0f, 8.0f, 1.0f }, 8.0f, "",
+               [] (float v, int) { return String (roundToInt (v)) + (roundToInt (v) == 1 ? " step" : " steps"); });
 
     return layout;
 }
@@ -320,6 +322,7 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const float lfoSmooth = pLfoSmooth->load();
     const bool seqOn   = pSeqOn->load() > 0.5f;
     const double seqBeats = divisionToBeats (juce::roundToInt (pSeqDiv->load()));
+    const double seqLen = (double) juce::jlimit (1, 8, juce::roundToInt (apvts.getRawParameterValue (IDs::seqLen)->load()));
     const bool dual    = stereo && pDual->load() > 0.5f;
     const bool midSide = dual && juce::roundToInt (pMsMode->load()) == 1;
     const bool autoGain = pAutoGain->load() > 0.5f;
@@ -407,7 +410,7 @@ void BrasaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             if (seqOn)
             {
                 const double s = std::floor (ppq / seqBeats);
-                step = (int) (s - 8.0 * std::floor (s / 8.0));
+                step = (int) (s - seqLen * std::floor (s / seqLen));   // volta ao passo 1 depois do último
             }
 
             const float baseCut[2]   = { cutoffSmooth.getNextValue(), cutoffSmoothR.getNextValue() };

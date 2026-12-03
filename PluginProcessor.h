@@ -71,6 +71,7 @@ namespace IDs
     inline constexpr const char* clipOn    = "clipOn";
     inline constexpr const char* clipMode  = "clipMode";
     inline constexpr const char* clipDelta = "clipDelta";
+    inline constexpr const char* seqLen    = "seqLen";
 
     inline juce::String seqStep (int lane, int step)   { return "seq" + juce::String (lane == 0 ? "L" : "R") + juce::String (step + 1); }
 

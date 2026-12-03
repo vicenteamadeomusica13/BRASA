@@ -504,9 +504,19 @@ public:
         const bool on = st.getRawParameterValue (IDs::seqOn)->load() > 0.5f;
         const bool rActive = st.getRawParameterValue (IDs::dual)->load() > 0.5f;
         const int cur = proc.uiSeqStep.load();
+        const int len = juce::jlimit (1, 8, juce::roundToInt (st.getRawParameterValue (IDs::seqLen)->load()));
 
         paintPlate (g);
         const auto ink = juce::Colour (0xff17191b);
+
+        // passos fora do comprimento: área levemente sombreada
+        if (len < 8)
+        {
+            const float x0 = columnBounds (0, len).getX() + 2.0f;
+            auto shade = juce::Rectangle<float> (x0, 4.0f, columnBounds (0, 7).getRight() - x0, (float) getHeight() - 8.0f);
+            g.setColour (juce::Colours::black.withAlpha (0.16f));
+            g.fillRoundedRectangle (shade, 4.0f);
+        }
 
         for (int lane = 0; lane < 2; ++lane)
         {
@@ -517,9 +527,9 @@ public:
 
             for (int s = 0; s < 8; ++s)
             {
-                paintLed (g, ledCentre (lane, s), on && s == cur && active);
+                paintLed (g, ledCentre (lane, s), on && s == cur && active, s < len);
                 const float v = st.getRawParameterValue (IDs::seqStep (lane, s))->load();
-                paintStepKnob (g, knobBounds (lane, s), v, active, dragLane == lane && dragStep == s);
+                paintStepKnob (g, knobBounds (lane, s), v, active && s < len, dragLane == lane && dragStep == s);
             }
         }
 
@@ -527,14 +537,29 @@ public:
         for (int s = 0; s < 8; ++s)
         {
             auto c = columnBounds (1, s);
-            g.setColour (on && s == cur ? juce::Colour (0xffc4271b) : ink.withAlpha (0.8f));
+            g.setColour (on && s == cur ? juce::Colour (0xffc4271b) : ink.withAlpha (s < len ? 0.8f : 0.3f));
             g.setFont (display (9.0f));
             g.drawText (juce::String (s + 1), juce::Rectangle<float> (c.getX(), (float) getHeight() - 15.0f, c.getWidth(), 12.0f), juce::Justification::centred);
+
         }
     }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        // clique nos números de baixo: define o comprimento da sequência
+        if (e.position.y > (float) getHeight() - 17.0f)
+        {
+            for (int s = 0; s < 8; ++s)
+                if (e.position.x >= columnBounds (1, s).getX() && e.position.x < columnBounds (1, s).getRight())
+                {
+                    auto* p = proc.apvts.getParameter (IDs::seqLen);
+                    p->beginChangeGesture();
+                    p->setValueNotifyingHost (p->convertTo0to1 ((float) (s + 1)));
+                    p->endChangeGesture();
+                    repaint();
+                }
+            return;
+        }
         int lane, step;
         if (! hit (e.position, lane, step)) return;
         dragLane = lane; dragStep = step;
@@ -613,14 +638,17 @@ private:
             g.drawLine (c.x, c.y - 2.5f, c.x, c.y + 2.5f, 1.0f);
         }
 
-        // linha divisória entre as fileiras
-        g.setColour (juce::Colour (0xff17191b).withAlpha (0.35f));
-        const float mid = laneBounds (1).getY() - 3.0f;
-        g.fillRect (r.getX() + labelW, mid, r.getWidth() - labelW - 14.0f, 1.0f);
+        // linha divisória gravada entre as fileiras (no meio do espaço livre)
+        const float mid = (knobBounds (0, 0).getBottom() + ledCentre (1, 0).y) * 0.5f;
+        g.setColour (juce::Colour (0xff17191b).withAlpha (0.22f));
+        g.fillRect (r.getX() + 12.0f, mid, r.getWidth() - 24.0f, 1.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.35f));
+        g.fillRect (r.getX() + 12.0f, mid + 1.0f, r.getWidth() - 24.0f, 1.0f);
     }
 
-    static void paintLed (juce::Graphics& g, juce::Point<float> c, bool lit)
+    static void paintLed (juce::Graphics& g, juce::Point<float> c, bool lit, bool inUse = true)
     {
+        if (! inUse) { g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (c)); return; }
         auto r = juce::Rectangle<float> (7.0f, 7.0f).withCentre (c);
         g.setColour (juce::Colours::black.withAlpha (0.5f));
         g.fillEllipse (r.expanded (1.5f));
